@@ -14,10 +14,15 @@ const PAGE = `<!doctype html>
 @media(min-width:520px){.top>div:nth-child(2){flex:1}.top button{flex:0 0 auto}}.logo{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#4f8cff,#8b5cf6);display:grid;place-items:center;font-weight:800}.top h1{font-size:18px;margin:0}.status{font-size:12px;color:#8fd6a8;margin-top:3px}.chat{flex:1;padding:18px 14px;overflow:auto;display:flex;flex-direction:column;gap:12px}.msg{max-width:88%;padding:12px 14px;border-radius:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.bot{align-self:flex-start;background:#1e293b;border:1px solid #334155}.user{align-self:flex-end;background:#2457a7}.composer{padding:12px;display:flex;gap:8px;border-top:1px solid #273449;background:#101827;position:sticky;bottom:0}.composer textarea{flex:1;resize:none;min-height:48px;max-height:130px;border:1px solid #3a4a61;border-radius:14px;background:#172235;color:#fff;padding:12px;font:inherit;outline:none}.composer button{border:0;border-radius:14px;background:#4f8cff;color:white;font-weight:700;padding:0 18px}.composer button:disabled{opacity:.5}.hint{text-align:center;color:#8290a5;font-size:11px;padding:0 12px 10px}
 </style>
 </head>
-<body><main class="app"><header class="top"><div class="logo">M</div><div style="flex:1"><h1>MARK AI</h1><div class="status">● Personal assistant is online</div></div><button id="memories" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">My memories</button><button id="memoryKey" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Memory key</button><button id="clear" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Clear chat</button></header><section class="chat" id="chat"><div class="msg bot">Hi! I'm MARK AI. Ask me anything or tell me what you want to work on. I can help in English, Filipino, or Taglish.</div></section><form class="composer" id="form"><textarea id="input" rows="1" placeholder="Message MARK AI..." autocomplete="off"></textarea><button id="send" type="submit">Send</button></form><div class="hint">MARK AI • Keep your private keys and passwords to yourself.</div></main>
+<body><main class="app"><header class="top"><div class="logo">M</div><div style="flex:1"><h1>MARK AI</h1><div class="status">● Personal assistant is online</div></div><button id="tasks" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">My tasks</button><button id="addTask" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Add task</button><button id="memories" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">My memories</button><button id="memoryKey" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Memory key</button><button id="clear" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Clear chat</button></header><section class="chat" id="chat"><div class="msg bot">Hi! I'm MARK AI. Ask me anything or tell me what you want to work on. I can help in English, Filipino, or Taglish.</div></section><form class="composer" id="form"><textarea id="input" rows="1" placeholder="Message MARK AI..." autocomplete="off"></textarea><button id="send" type="submit">Send</button></form><div class="hint">MARK AI • Keep your private keys and passwords to yourself.</div></main>
 <script>
 const chat=document.getElementById('chat'),form=document.getElementById('form'),input=document.getElementById('input'),send=document.getElementById('send'),clear=document.getElementById('clear'),memoryKeyButton=document.getElementById('memoryKey'),memoriesButton=document.getElementById('memories');
 const MEMORY_TOKEN_KEY='mark_ai_memory_access_v1';
+const tasksButton=document.getElementById('tasks'),addTaskButton=document.getElementById('addTask');
+async function taskRequest(path,options={}){if(!memoryToken)throw new Error('Tap Memory key first and enter your private access key.');const headers={'Content-Type':'application/json','x-mark-memory-token':memoryToken,...(options.headers||{})};const response=await fetch(path,{...options,headers,cache:'no-store'});const data=await response.json();if(!response.ok)throw new Error(data.error||'Task request failed.');return data;}
+tasksButton.addEventListener('click',async()=>{const el=bubble('Loading your tasks…','bot');try{const data=await taskRequest('/api/tasks');el.textContent=data.tasks?.length?'YOUR TASKS\\n\\n'+data.tasks.map(t=>'#'+t.id+' ['+t.status.toUpperCase()+'] '+t.title+(t.project?'\\nProject: '+t.project:'')+(t.description?'\\nDetails: '+t.description:'')).join('\\n\\n')+'\\n\\nTo complete a task, tap Add task and enter COMPLETE followed by its task number.':'No tasks yet. Tap Add task to create your first task.';}catch(e){el.textContent='MARK AI error: '+e.message;}});
+addTaskButton.addEventListener('click',async()=>{if(!memoryToken){bubble('Tap Memory key first and enter your private access key.','bot');return;}const title=prompt('Enter task title. To complete a task, type COMPLETE followed by its task number (example: COMPLETE 3).');if(!title||!title.trim())return;try{const done=title.trim().match(/^complete\\s+(\\d+)$/i);if(done){await taskRequest('/api/tasks',{method:'PATCH',body:JSON.stringify({id:Number(done[1]),status:'completed'})});bubble('Task #'+done[1]+' marked completed.','bot');}else{const project=prompt('Which project does this task belong to? (Optional)')||'';const description=prompt('Add task details (optional).')||'';await taskRequest('/api/tasks',{method:'POST',body:JSON.stringify({title:title.trim(),project:project.trim(),description:description.trim()})});bubble('Task saved permanently in MARK AI. Tap My tasks to view it.','bot');}}catch(e){bubble('MARK AI error: '+e.message,'bot');}});
+
 let memoryToken=sessionStorage.getItem(MEMORY_TOKEN_KEY)||'';
 memoriesButton.addEventListener('click',async()=>{if(!memoryToken){bubble('Tap Memory key first and enter your private access key to view saved memories.','bot');return;}const el=bubble('Loading your saved memories…','bot');try{const r=await fetch('/api/memory',{headers:{'x-mark-memory-token':memoryToken},cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load memories.');el.textContent=d.memories?.length?'Your saved memories:\\n\\n'+d.memories.map((m,i)=>(i+1)+'. '+m.memory+' ('+m.created_at+')').join('\\n'):'You have no saved memories yet.';}catch(e){el.textContent='MARK AI error: '+e.message;}});\nmemoryKeyButton.addEventListener('click',()=>{const entered=prompt('Enter your private MARK AI memory access key. Do not share it with anyone. Leave blank to remove it from this browser tab.');if(entered===null)return;memoryToken=entered.trim();if(memoryToken)sessionStorage.setItem(MEMORY_TOKEN_KEY,memoryToken);else sessionStorage.removeItem(MEMORY_TOKEN_KEY);bubble(memoryToken?'Private memory key set for this browser tab.':'Memory key cleared from this browser tab.','bot');});
 const STORAGE_KEY='mark_ai_chat_history_v1';
@@ -42,6 +47,41 @@ export default {
   }
   if (request.method === "GET" && url.pathname === "/") {
    return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+  }
+  if (url.pathname === "/api/tasks") {
+   const suppliedToken = request.headers.get("x-mark-memory-token") || "";
+   if (!env.MARK_MEMORY_TOKEN || suppliedToken !== env.MARK_MEMORY_TOKEN) {
+    return Response.json({ error: "Task access denied. Set your private memory key in the website." }, { status: 401 });
+   }
+   if (!env.DB) return Response.json({ error: "D1 database binding DB is missing. Check Worker settings." }, { status: 500 });
+   try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, project TEXT DEFAULT '', description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)").run();
+    if (request.method === "GET") {
+     const rows = await env.DB.prepare("SELECT id, title, project, description, status, created_at, updated_at FROM tasks ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 100").all();
+     return Response.json({ tasks: rows.results || [] });
+    }
+    if (request.method === "POST") {
+     const body = await request.json();
+     const title = String(body.title || "").trim().slice(0, 200);
+     const project = String(body.project || "").trim().slice(0, 200);
+     const description = String(body.description || "").trim().slice(0, 1000);
+     if (!title) return Response.json({ error: "Task title is required." }, { status: 400 });
+     const result = await env.DB.prepare("INSERT INTO tasks (title, project, description) VALUES (?, ?, ?)").bind(title, project, description).run();
+     return Response.json({ saved: true, id: result.meta?.last_row_id });
+    }
+    if (request.method === "PATCH") {
+     const body = await request.json();
+     const id = Number(body.id);
+     const status = String(body.status || "");
+     if (!Number.isInteger(id) || id < 1 || !["pending", "completed"].includes(status)) return Response.json({ error: "Provide a valid task ID and status." }, { status: 400 });
+     const result = await env.DB.prepare("UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(status, id).run();
+     if (!result.meta?.changes) return Response.json({ error: "Task not found." }, { status: 404 });
+     return Response.json({ updated: true, id, status });
+    }
+    return new Response("Method not allowed", { status: 405 });
+   } catch (error) {
+    return Response.json({ error: "Task database error: " + (error?.message || "database error") }, { status: 500 });
+   }
   }
   if (url.pathname === "/api/memory") {
    const suppliedToken = request.headers.get("x-mark-memory-token") || "";
