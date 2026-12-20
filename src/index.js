@@ -1,0 +1,65 @@
+const MODEL = "gemini-3.8-flash";
+
+const PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#101827">
+<title>MARK AI Assistant</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#edf2f7;font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100dvh;display:flex;justify-content:center}.app{width:100%;max-width:760px;min-height:100dvh;display:flex;flex-direction:column;background:#101827}.top{padding:18px 16px;border-bottom:1px solid #273449;display:flex;align-items:center;gap:12px}.logo{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#4f8cff,#8b5cf6);display:grid;place-items:center;font-weight:800}.top h1{font-size:18px;margin:0}.status{font-size:12px;color:#8fd6a8;margin-top:3px}.chat{flex:1;padding:18px 14px;overflow:auto;display:flex;flex-direction:column;gap:12px}.msg{max-width:88%;padding:12px 14px;border-radius:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.bot{align-self:flex-start;background:#1e293b;border:1px solid #334155}.user{align-self:flex-end;background:#2457a7}.composer{padding:12px;display:flex;gap:8px;border-top:1px solid #273449;background:#101827;position:sticky;bottom:0}.composer textarea{flex:1;resize:none;min-height:48px;max-height:130px;border:1px solid #3a4a61;border-radius:14px;background:#172235;color:#fff;padding:12px;font:inherit;outline:none}.composer button{border:0;border-radius:14px;background:#4f8cff;color:white;font-weight:700;padding:0 18px}.composer button:disabled{opacity:.5}.hint{text-align:center;color:#8290a5;font-size:11px;padding:0 12px 10px}
+</style>
+</head>
+<body><main class="app"><header class="top"><div class="logo">M</div><div><h1>MARK AI</h1><div class="status">● Personal assistant is online</div></div></header><section class="chat" id="chat"><div class="msg bot">Hi! I'm MARK AI. Ask me anything or tell me what you want to work on. I can help in English, Filipino, or Taglish.</div></section><form class="composer" id="form"><textarea id="input" rows="1" placeholder="Message MARK AI..." autocomplete="off"></textarea><button id="send" type="submit">Send</button></form><div class="hint">MARK AI • Keep your private keys and passwords to yourself.</div></main>
+<script>
+const chat=document.getElementById('chat'),form=document.getElementById('form'),input=document.getElementById('input'),send=document.getElementById('send');
+const history=[];
+function bubble(text,who){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;chat.appendChild(el);chat.scrollTop=chat.scrollHeight;return el}
+async function submitMessage(){const message=input.value.trim();if(!message||send.disabled)return;input.value='';bubble(message,'user');history.push({role:'user',parts:[{text:message}]});send.disabled=true;const waiting=bubble('Thinking…','bot');try{const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:history.slice(-16)})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Request failed');const answer=data.reply||'I could not generate a reply.';waiting.textContent=answer;history.push({role:'model',parts:[{text:answer}]});}catch(err){waiting.textContent='Sorry, something went wrong: '+err.message;}finally{send.disabled=false;input.focus();chat.scrollTop=chat.scrollHeight;}}
+form.addEventListener('submit',e=>{e.preventDefault();submitMessage()});input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submitMessage()}});
+</script></body></html>`;
+
+export default {
+ async fetch(request, env) {
+  const url = new URL(request.url);
+  if (request.method === "GET" && url.pathname === "/health") {
+   return Response.json({ status: "online", agent: "MARK AI" });
+  }
+  if (request.method === "GET" && url.pathname === "/") {
+   return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+  }
+  if (request.method === "POST" && url.pathname === "/api/chat") {
+   if (!env.GEMINI_API_KEY) return Response.json({ error: "Server setup incomplete: GEMINI_API_KEY secret is missing." }, { status: 500 });
+   try {
+    const body = await request.json();
+    const contents = Array.isArray(body.contents) ? body.contents.slice(-16) : [];
+    if (!contents.length) return Response.json({ error: "Please enter a message." }, { status: 400 });
+    const clean = contents.map(item => ({
+     role: item.role === "model" ? "model" : "user",
+     parts: [{ text: String(item.parts?.[0]?.text || "").slice(0, 8000) }]
+    })).filter(item => item.parts[0].text);
+    const result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+     method: "POST",
+     headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+     body: JSON.stringify({
+      system_instruction: { parts: [{ text: "You are MARK AI, a helpful personal assistant. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. For tasks, guide the user step by step, especially on Android and free tools when relevant. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts." }] },
+      contents: clean,
+      generationConfig: { temperature: 0.7, maxOutputTokens: 1024 }
+     })
+    });
+    const data = await result.json();
+    if (!result.ok) {
+     const message = data.error?.message || "Gemini request failed.";
+     return Response.json({ error: message }, { status: result.status === 429 ? 429 : 502 });
+    }
+    const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+    if (!reply) return Response.json({ error: "The AI returned an empty response. Please try again." }, { status: 502 });
+    return Response.json({ reply });
+   } catch (error) {
+    return Response.json({ error: "Unable to process the request. " + (error?.message || "") }, { status: 400 });
+   }
+  }
+  return new Response("Not found", { status: 404 });
+ }
+};
