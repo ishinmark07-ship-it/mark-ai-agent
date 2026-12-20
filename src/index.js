@@ -47,12 +47,12 @@ export default {
     const requestBody = JSON.stringify({
      system_instruction: { parts: [{ text: "You are MARK AI, a helpful personal assistant. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. For tasks, guide the user step by step, especially on Android and free tools when relevant. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts." }] },
      contents: clean,
-     generationConfig: { temperature: 0.7, maxOutputTokens: 1024 }
+     generationConfig: { temperature: 0.6, maxOutputTokens: 512 }
     });
-    const modelsToTry = [MODEL, "gemini-3.5-flash-lite"];
+    const modelsToTry = ["gemini-3.5-flash-lite", MODEL];
     let result, raw = "", data = {};
     for (const model of modelsToTry) {
-     for (let attempt = 0; attempt < 2; attempt++) {
+     for (let attempt = 0; attempt < 1; attempt++) {
       const requestController = new AbortController();
       const requestTimer = setTimeout(() => requestController.abort(), 18000);
       try {
@@ -77,7 +77,7 @@ export default {
       if (result.ok) break;
       const temporary = result.status === 429 || result.status === 500 || result.status === 502 || result.status === 503 || result.status === 504;
       if (!temporary) break;
-      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 800));
+      if (attempt === 0 && model === modelsToTry[modelsToTry.length - 1]) await new Promise(resolve => setTimeout(resolve, 300));
      }
      if (result.ok) break;
      const temporary = result.status === 429 || result.status === 500 || result.status === 502 || result.status === 503 || result.status === 504;
