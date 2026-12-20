@@ -16,7 +16,7 @@ const PAGE = `<!doctype html>
 const chat=document.getElementById('chat'),form=document.getElementById('form'),input=document.getElementById('input'),send=document.getElementById('send');
 const history=[];
 function bubble(text,who){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;chat.appendChild(el);chat.scrollTop=chat.scrollHeight;return el}
-async function submitMessage(){const message=input.value.trim();if(!message||send.disabled)return;input.value='';bubble(message,'user');history.push({role:'user',parts:[{text:message}]});send.disabled=true;const waiting=bubble('Thinking…','bot');try{const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:history.slice(-16)})});const data=await response.json();if(!response.ok)throw new Error(data.error||'Request failed');const answer=data.reply||'I could not generate a reply.';waiting.textContent=answer;history.push({role:'model',parts:[{text:answer}]});}catch(err){waiting.textContent='Sorry, something went wrong: '+err.message;}finally{send.disabled=false;input.focus();chat.scrollTop=chat.scrollHeight;}}
+async function submitMessage(){const message=input.value.trim();if(!message||send.disabled)return;input.value='';bubble(message,'user');history.push({role:'user',parts:[{text:message}]});send.disabled=true;const waiting=bubble('Connecting to Gemini…','bot');const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),25000);try{const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:history.slice(-16)}),signal:controller.signal,cache:'no-store'});const raw=await response.text();let data={};try{data=JSON.parse(raw)}catch{throw new Error('Server returned an unreadable response (HTTP '+response.status+'). Check Cloudflare deployment.')}if(!response.ok)throw new Error((data.error||'Request failed')+' (HTTP '+response.status+')');const answer=data.reply||'The AI returned an empty response.';waiting.textContent=answer;history.push({role:'model',parts:[{text:answer}]});}catch(err){waiting.textContent=err.name==='AbortError'?'Gemini took too long to respond. Please try again in a moment.':'MARK AI error: '+err.message;}finally{clearTimeout(timer);send.disabled=false;input.focus();chat.scrollTop=chat.scrollHeight;}}
 form.addEventListener('submit',e=>{e.preventDefault();submitMessage()});input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submitMessage()}});
 </script></body></html>`;
 
@@ -48,10 +48,12 @@ export default {
       generationConfig: { temperature: 0.7, maxOutputTokens: 1024 }
      })
     });
-    const data = await result.json();
+    const raw = await result.text();
+    let data = {};
+    try { data = JSON.parse(raw); } catch {}
     if (!result.ok) {
-     const message = data.error?.message || "Gemini request failed.";
-     return Response.json({ error: message }, { status: result.status === 429 ? 429 : 502 });
+     const providerMessage = data.error?.message || raw.slice(0, 500) || "Gemini request failed without details.";
+     return Response.json({ error: "Gemini API returned HTTP " + result.status + ": " + providerMessage }, { status: result.status === 429 ? 429 : 502 });
     }
     const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
     if (!reply) return Response.json({ error: "The AI returned an empty response. Please try again." }, { status: 502 });
