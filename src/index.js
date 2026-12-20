@@ -44,21 +44,35 @@ export default {
      role: item.role === "model" ? "model" : "user",
      parts: [{ text: String(item.parts?.[0]?.text || "").slice(0, 8000) }]
     })).filter(item => item.parts[0].text);
-    const result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
-     method: "POST",
-     headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-     body: JSON.stringify({
-      system_instruction: { parts: [{ text: "You are MARK AI, a helpful personal assistant. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. For tasks, guide the user step by step, especially on Android and free tools when relevant. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts." }] },
-      contents: clean,
-      generationConfig: { temperature: 0.7, maxOutputTokens: 1024 }
-     })
+    const requestBody = JSON.stringify({
+     system_instruction: { parts: [{ text: "You are MARK AI, a helpful personal assistant. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. For tasks, guide the user step by step, especially on Android and free tools when relevant. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts." }] },
+     contents: clean,
+     generationConfig: { temperature: 0.7, maxOutputTokens: 1024 }
     });
-    const raw = await result.text();
-    let data = {};
-    try { data = JSON.parse(raw); } catch {}
+    const modelsToTry = [MODEL, "gemini-3.5-flash-lite"];
+    let result, raw = "", data = {};
+    for (const model of modelsToTry) {
+     for (let attempt = 0; attempt < 2; attempt++) {
+      result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+       method: "POST",
+       headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+       body: requestBody
+      });
+      raw = await result.text();
+      data = {};
+      try { data = JSON.parse(raw); } catch {}
+      if (result.ok) break;
+      const temporary = result.status === 429 || result.status === 500 || result.status === 502 || result.status === 503 || result.status === 504;
+      if (!temporary) break;
+      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 800));
+     }
+     if (result.ok) break;
+     const temporary = result.status === 429 || result.status === 500 || result.status === 502 || result.status === 503 || result.status === 504;
+     if (!temporary || model === modelsToTry[modelsToTry.length - 1]) break;
+    }
     if (!result.ok) {
      const providerMessage = data.error?.message || raw.slice(0, 500) || "Gemini request failed without details.";
-     return Response.json({ error: "Gemini API returned HTTP " + result.status + ": " + providerMessage }, { status: result.status === 429 ? 429 : 502 });
+     return Response.json({ error: "Gemini models are temporarily unavailable. Please try again shortly. Details: HTTP " + result.status + ": " + providerMessage }, { status: result.status === 429 ? 429 : 502 });
     }
     const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
     if (!reply) return Response.json({ error: "The AI returned an empty response. Please try again." }, { status: 502 });
