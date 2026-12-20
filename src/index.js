@@ -21,7 +21,7 @@ function saveHistory(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(histo
 function bubble(text,who){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;chat.appendChild(el);chat.scrollTop=chat.scrollHeight;return el}
 if(history.length){chat.innerHTML='';for(const item of history)bubble(item.parts[0].text,item.role==='user'?'user':'bot');}else{saveHistory();}
 clear.addEventListener('click',()=>{history=[];try{localStorage.removeItem(STORAGE_KEY);}catch{}chat.innerHTML='';bubble("Chat history cleared. Hi! I'm MARK AI. What would you like help with?",'bot');});
-async function submitMessage(){const message=input.value.trim();if(!message||send.disabled)return;input.value='';bubble(message,'user');history.push({role:'user',parts:[{text:message}]});saveHistory();send.disabled=true;const waiting=bubble('Connecting to Gemini…','bot');const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),25000);try{const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:history.slice(-16)}),signal:controller.signal,cache:'no-store'});const raw=await response.text();let data={};try{data=JSON.parse(raw)}catch{throw new Error('Server returned an unreadable response (HTTP '+response.status+'). Check Cloudflare deployment.')}if(!response.ok)throw new Error((data.error||'Request failed')+' (HTTP '+response.status+')');const answer=data.reply||'The AI returned an empty response.';waiting.textContent=answer;history.push({role:'model',parts:[{text:answer}]});history=history.slice(-16);saveHistory();}catch(err){waiting.textContent=err.name==='AbortError'?'Gemini took too long to respond. Please try again in a moment.':'MARK AI error: '+err.message;}finally{clearTimeout(timer);send.disabled=false;input.focus();chat.scrollTop=chat.scrollHeight;}}
+async function submitMessage(){const message=input.value.trim();if(!message||send.disabled)return;input.value='';bubble(message,'user');history.push({role:'user',parts:[{text:message}]});saveHistory();send.disabled=true;const waiting=bubble('Connecting to Gemini…','bot');const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),90000);try{const response=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contents:history.slice(-16)}),signal:controller.signal,cache:'no-store'});const raw=await response.text();let data={};try{data=JSON.parse(raw)}catch{throw new Error('Server returned an unreadable response (HTTP '+response.status+'). Check Cloudflare deployment.')}if(!response.ok)throw new Error((data.error||'Request failed')+' (HTTP '+response.status+')');const answer=data.reply||'The AI returned an empty response.';waiting.textContent=answer;history.push({role:'model',parts:[{text:answer}]});history=history.slice(-16);saveHistory();}catch(err){waiting.textContent=err.name==='AbortError'?'Gemini took too long to respond. Please try again in a moment.':'MARK AI error: '+err.message;}finally{clearTimeout(timer);send.disabled=false;input.focus();chat.scrollTop=chat.scrollHeight;}}
 form.addEventListener('submit',e=>{e.preventDefault();submitMessage()});input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submitMessage()}});
 </script></body></html>`;
 
@@ -53,11 +53,24 @@ export default {
     let result, raw = "", data = {};
     for (const model of modelsToTry) {
      for (let attempt = 0; attempt < 2; attempt++) {
-      result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-       method: "POST",
-       headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-       body: requestBody
-      });
+      const requestController = new AbortController();
+      const requestTimer = setTimeout(() => requestController.abort(), 18000);
+      try {
+       result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: requestBody,
+        signal: requestController.signal
+       });
+      } catch (fetchError) {
+       if (fetchError.name === "AbortError") {
+        result = new Response(JSON.stringify({error:{message:"Gemini request timed out after 18 seconds."}}), {status: 504, headers:{"content-type":"application/json"}});
+       } else {
+        throw fetchError;
+       }
+      } finally {
+       clearTimeout(requestTimer);
+      }
       raw = await result.text();
       data = {};
       try { data = JSON.parse(raw); } catch {}
