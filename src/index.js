@@ -76,7 +76,7 @@ export default {
      savedMemories = (rows.results || []).reverse().map(row => row.memory);
     }
     const baseInstructions = "You are MARK AI, a helpful personal assistant. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. For tasks, guide the user step by step, especially on Android and free tools when relevant. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts.";
-    const memoryInstructions = savedMemories.length ? "\\n\\nImportant saved facts about the user (use only when relevant; do not claim to remember anything not listed):\\n- " + savedMemories.join("\\n- ") : "";
+    const memoryInstructions = savedMemories.length ? "\n\nImportant saved facts about the user (use only when relevant; do not claim to remember anything not listed):\n- " + savedMemories.join("\n- ") : "";
     const requestBody = JSON.stringify({
      system_instruction: { parts: [{ text: baseInstructions + memoryInstructions }] },
      contents: clean,
