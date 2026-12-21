@@ -1,0 +1,22 @@
+name: Validate MARK AI Worker
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, "mark-ai/**"]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check Worker JavaScript syntax
+        run: node --check src/index.js
+      - name: Validate Cloudflare Worker build
+        run: npx --yes wrangler deploy --dry-run --outdir=/tmp/mark-ai-worker-build
