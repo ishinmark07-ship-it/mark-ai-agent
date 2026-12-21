@@ -122,6 +122,7 @@ export default {
     })).filter(item => item.parts[0].text);
     let savedMemories = [];
     let savedTasks = [];
+    let taskActionReply = "";
     const memoryToken = request.headers.get("x-mark-memory-token") || "";
     const authorizedMemory = !!(env.DB && env.MARK_MEMORY_TOKEN && memoryToken === env.MARK_MEMORY_TOKEN);
     if (authorizedMemory) {
@@ -130,17 +131,30 @@ export default {
      await env.DB.prepare("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, project TEXT DEFAULT '', description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)").run();
      const taskRows = await env.DB.prepare("SELECT id, title, project, description, status FROM tasks ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 30").all();
      savedTasks = taskRows.results || [];
-     // Auto-create a task only when the user clearly asks MARK AI to track/add one.
+     // Parse clear task-add requests and handle them deterministically on the server.
      const latestUserText = [...clean].reverse().find(x => x.role === "user")?.parts?.[0]?.text || "";
-     const taskIntent = /\b(add|create|make|track|save|remind me to|put .* on my task list|add this to my tasks|make this a task)\b/i.test(latestUserText);
+     const taskIntent = /\\b(add|create|make|track|save|remind me to|put .* on my task list|add this to my tasks|make this a task)\\b/i.test(latestUserText);
      if (taskIntent && latestUserText.length < 700) {
-      const title = latestUserText.replace(/^(please\s+)?(add|create|make|track|save)\s+(a\s+)?(task|to-?do)[:\s-]*/i, "").trim().slice(0, 200);
+      let title = latestUserText
+       .replace(/^(please\\s+)?(mark ai[,\\s]*)?(can you\\s+)?(add|create|make|track|save)\\s+(this\\s+)?(a\\s+)?(task|to-?do)?[:\\s-]*/i, "")
+       .replace(/\\b(for|under)\\s+(the\\s+)?project\\s*[:\\s]*/i, " | Project: ")
+       .replace(/\\bto (my )?(task list|tasks)\\b/i, "")
+       .trim();
+      const projectMatch = title.match(/\\bproject\\s*:\\s*([^|.\\n]+)/i);
+      const project = projectMatch ? projectMatch[1].trim().slice(0,200) : "";
+      if (projectMatch) title = title.replace(projectMatch[0], "").replace(/[|,;\\s]+$/, "").trim();
+      title = title.replace(/^[:\\s-]+|[.\\s]+$/g, "").slice(0,200);
       if (title && !/^(task|to-?do)$/i.test(title)) {
-       const duplicate = await env.DB.prepare("SELECT id FROM tasks WHERE status = 'pending' AND lower(title) = lower(?) LIMIT 1").bind(title).first();
-       if (!duplicate) {
-        const projectMatch = latestUserText.match(/\bproject\s*:\s*([^|.\n]+)/i);
-        await env.DB.prepare("INSERT INTO tasks (title, project, description) VALUES (?, ?, ?)").bind(title, projectMatch ? projectMatch[1].trim().slice(0,200) : "", "Added automatically from MARK AI chat").run();
-        savedTasks.unshift({title, project: projectMatch ? projectMatch[1].trim() : "", description:"Added automatically from MARK AI chat",status:"pending"});
+       const normalize = value => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+       const normalizedTitle = normalize(title);
+       const duplicate = savedTasks.find(t => t.status === "pending" && normalize(t.title) === normalizedTitle);
+       if (duplicate) {
+        taskActionReply = "This task is already on your pending task list as #" + duplicate.id + ": " + duplicate.title + (duplicate.project ? " (Project: " + duplicate.project + ")" : "") + ". I did not create a duplicate.";
+       } else {
+        const result = await env.DB.prepare("INSERT INTO tasks (title, project, description) VALUES (?, ?, ?)").bind(title, project, "Added automatically from MARK AI chat").run();
+        const id = result.meta?.last_row_id;
+        savedTasks.unshift({id, title, project, description:"Added automatically from MARK AI chat",status:"pending"});
+        taskActionReply = "Saved task #" + id + " to your permanent MARK AI task list: " + title + (project ? " (Project: " + project + ")" : "") + ". Tap My tasks to view it.";
        }
       }
      }
@@ -199,7 +213,7 @@ export default {
      const providerMessage = data.error?.message || raw.slice(0, 500) || "Gemini request failed without details.";
      return Response.json({ error: "Gemini models are temporarily unavailable. Please try again shortly. Details: HTTP " + result.status + ": " + providerMessage }, { status: result.status === 429 ? 429 : 502 });
     }
-    const reply = data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
+    const reply = taskActionReply || data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
     if (!reply) return Response.json({ error: "The AI returned an empty response. Please try again." }, { status: 502 });
     return Response.json({ reply });
    } catch (error) {
