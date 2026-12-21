@@ -28,6 +28,10 @@ Change proposals are stored in the D1 database, expire after 24 hours, and are c
 
 The GitHub token must have Contents read/write permission because the approval endpoint creates a branch and commits the approved file. Keep the token restricted to only the repositories MARK AI needs. Do not grant broad organization access or unrelated permissions.
 
+## Validation
+
+GitHub Actions checks Worker JavaScript syntax, runs the Node.js smoke tests, and performs a Wrangler dry-run build on pull requests and pushes to the main, mark-ai, and staging branches.
+
 ## Health check
 
 - Home page: the chat interface.
