@@ -39,6 +39,8 @@ const rememberMatch=message.match(/^remember(?:\\s+(this|that|project|goal|prefe
 if(rememberMatch){if(!memoryToken)throw new Error('To save permanent memory, tap Memory key and enter your private access key first.');const saveResponse=await fetch('/api/memory',{method:'POST',headers:{'Content-Type':'application/json','x-mark-memory-token':memoryToken},body:JSON.stringify({memory:(rememberMatch[1]&& !['this','that'].includes(rememberMatch[1].toLowerCase())?'['+rememberMatch[1].toUpperCase()+'] ':'')+rememberMatch[2].trim()}),signal:controller.signal});const saveData=await saveResponse.json();if(!saveResponse.ok)throw new Error(saveData.error||'Could not save memory.');const savedReply='Saved to MARK AI permanent memory. You can view it with the My memories button. I can use it in future chats when you enter your memory key.';waiting.textContent=savedReply;history.push({role:'model',parts:[{text:savedReply}]});history=history.slice(-16);saveHistory();return;}
 const approveMatch=message.match(/^APPROVE CHANGE ([a-f0-9-]{36})$/i);
 if(approveMatch){if(!memoryToken)throw new Error('Tap Memory key first and enter your private access key before approving a code change.');const approvalResponse=await fetch('/api/changes/approve',{method:'POST',headers:{'Content-Type':'application/json','x-mark-memory-token':memoryToken},body:JSON.stringify({id:approveMatch[1]}),signal:controller.signal,cache:'no-store'});const approvalData=await approvalResponse.json();if(!approvalResponse.ok)throw new Error(approvalData.error||'Could not apply the approved change.');const approvalReply=approvalData.reply||'Approved change saved to a separate GitHub branch.';waiting.textContent=approvalReply;history.push({role:'model',parts:[{text:approvalReply}]});history=history.slice(-16);saveHistory();return;}
+const invalidApproveMatch=message.match(/^APPROVE CHANGE(?:\\s+(.+))?$/i);
+if(invalidApproveMatch){throw new Error('This is not a valid MARK AI proposal ID. A real proposal ID is a 36-character UUID returned by the proposal tool. No approval request was sent and no files were changed. Ask MARK AI to create a real stored proposal, then use its exact approval command.');}
 const headers={'Content-Type':'application/json'};if(memoryToken)headers['x-mark-memory-token']=memoryToken;const response=await fetch('/api/chat',{method:'POST',headers,body:JSON.stringify({contents:history.slice(-16)}),signal:controller.signal,cache:'no-store'});const raw=await response.text();let data={};try{data=JSON.parse(raw)}catch{throw new Error('Server returned an unreadable response (HTTP '+response.status+'). Check Cloudflare deployment.')}if(!response.ok)throw new Error((data.error||'Request failed')+' (HTTP '+response.status+')');const answer=data.reply||'The AI returned an empty response.';waiting.textContent=answer;history.push({role:'model',parts:[{text:answer}]});history=history.slice(-16);saveHistory();}catch(err){waiting.textContent=err.name==='AbortError'?'Gemini took too long to respond. Please try again in a moment.':'MARK AI error: '+err.message;}finally{clearTimeout(timer);send.disabled=false;input.focus();chat.scrollTop=chat.scrollHeight;}}
 form.addEventListener('submit',e=>{e.preventDefault();submitMessage()});input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submitMessage()}});
 </script></body></html>`;
@@ -315,14 +317,14 @@ export default {
      });
      for (const model of modelsToTry) {
       const requestController = new AbortController();
-      const requestTimer = setTimeout(() => requestController.abort(), 18000);
+      const requestTimer = setTimeout(() => requestController.abort(), 30000);
       try {
        result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
         body: requestBody, signal: requestController.signal
        });
       } catch (fetchError) {
-       if (fetchError.name === "AbortError") result = new Response(JSON.stringify({error:{message:"Gemini request timed out after 18 seconds."}}), {status:504,headers:{"content-type":"application/json"}});
+       if (fetchError.name === "AbortError") result = new Response(JSON.stringify({error:{message:"Gemini request timed out after 30 seconds."}}), {status:504,headers:{"content-type":"application/json"}});
        else throw fetchError;
       } finally { clearTimeout(requestTimer); }
       raw = await result.text(); data = {}; try { data = JSON.parse(raw); } catch {}
