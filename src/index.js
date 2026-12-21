@@ -212,7 +212,7 @@ export default {
      if (!env.GITHUB_TOKEN) return { error: "GitHub connection is not configured. Add GITHUB_TOKEN as a Cloudflare Worker secret." };
      const repository = String(args.repository || "").trim().toLowerCase();
      if (!githubAllowedRepos.includes(repository)) return { error: "Repository is not in the approved GITHUB_ALLOWED_REPOS list." };
-     const path = String(args.path || "").replace(/^\\/+|\\/+$/g, "");
+     const path = String(args.path || "").replace(/^\/+|\/+$/g, "");
      if (path.split("/").some(part => part === "..")) return { error: "Invalid repository path." };
      if (name === "read_project_file" && !path) return { error: "A file path is required." };
      const encodedPath = path.split("/").map(encodeURIComponent).join("/");
@@ -228,9 +228,9 @@ export default {
      }
      if (payload.type !== "file" || !payload.content) return { error: "The requested path is not a readable text file." };
      let content;
-     try { const bytes = Uint8Array.from(atob(payload.content.replace(/\\s/g,"")), c => c.charCodeAt(0)); content = new TextDecoder().decode(bytes); }
+     try { const bytes = Uint8Array.from(atob(payload.content.replace(/\s/g,"")), c => c.charCodeAt(0)); content = new TextDecoder().decode(bytes); }
      catch { return { error: "Could not decode this file as UTF-8 text." }; }
-     if (content.length > 18000) content = content.slice(0,18000) + "\\n[File truncated at 18,000 characters.]";
+     if (content.length > 18000) content = content.slice(0,18000) + "\n[File truncated at 18,000 characters.]";
      return { repository, path:payload.path, sha:payload.sha, content };
     }
     const conversation = [...clean];
@@ -239,7 +239,7 @@ export default {
     let result, raw = "", data = {};
     for (let round = 0; round < 3; round++) {
      const requestBody = JSON.stringify({
-      system_instruction: { parts: [{ text: baseInstructions + memoryInstructions + taskInstructions + (toolsAvailable ? "\\n\\nGITHUB PROJECT ACCESS: You may inspect files only in allowlisted repositories using list_project_files and read_project_file. You are READ-ONLY for now. Never claim to have edited, committed, or deployed code. Inspect the latest source before recommending changes." : "\\n\\nGitHub project access is not configured. Do not claim you can inspect or change GitHub repositories.") }] },
+      system_instruction: { parts: [{ text: baseInstructions + memoryInstructions + taskInstructions + (toolsAvailable ? "\n\nGITHUB PROJECT ACCESS: You may inspect files only in allowlisted repositories using list_project_files and read_project_file. You are READ-ONLY for now. Never claim to have edited, committed, or deployed code. Inspect the latest source before recommending changes." : "\n\nGitHub project access is not configured. Do not claim you can inspect or change GitHub repositories.") }] },
       contents: conversation,
       ...(toolsAvailable ? { tools: githubTools } : {}),
       generationConfig: { temperature: 0.4, maxOutputTokens: 700 }
