@@ -3,6 +3,7 @@
   "name": "mark-ai-agent",
   "main": "src/index.js",
   "compatibility_date": "2026-12-20",
+  "migrations_dir": "migrations",
   "d1_databases": [
     {
       "binding": "DB",
