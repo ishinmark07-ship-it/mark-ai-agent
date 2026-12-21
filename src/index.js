@@ -157,7 +157,7 @@ export default {
     if (!putResponse.ok) { await env.DB.prepare("UPDATE github_change_proposals SET status = 'failed' WHERE id = ?").bind(id).run(); return Response.json({ error: "GitHub branch was created, but the file update failed (HTTP " + putResponse.status + "): " + (putData.message || putRaw.slice(0,200)) + ". The main branch was not changed." }, { status: 502 }); }
     const commitSha = putData.commit?.sha || "";
     await env.DB.prepare("UPDATE github_change_proposals SET status = 'applied', branch = ?, commit_sha = ? WHERE id = ?").bind(branchName, commitSha, id).run();
-    return Response.json({ applied: true, reply: "Approved. MARK AI saved the change to a separate review branch; your main branch was not changed.\n\nRepository: " + proposal.repository + "\nFile: " + proposal.path + "\nBranch: " + branchName + "\nCommit: " + commitSha + "\\nReview it here: https://github.com/" + proposal.repository + "/tree/" + encodeURIComponent(branchName) });
+    return Response.json({ applied: true, reply: "Approved. MARK AI saved the change to a separate review branch; your main branch was not changed.\n\nRepository: " + proposal.repository + "\nFile: " + proposal.path + "\nBranch: " + branchName + "\nCommit: " + commitSha + "\nReview it here: https://github.com/" + proposal.repository + "/tree/" + encodeURIComponent(branchName) });
    } catch (error) { return Response.json({ error: "Could not apply approved change: " + (error?.message || "unknown error") }, { status: 500 }); }
   }
   if (request.method === "POST" && url.pathname === "/api/chat") {
