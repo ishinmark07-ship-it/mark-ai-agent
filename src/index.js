@@ -77,8 +77,19 @@ export default {
      const description = String(body.description || "").trim().slice(0, 1000);
      if (!title) return Response.json({ error: "Task title is required." }, { status: 400 });
      const normalizeTaskText = value => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+     const taskTokens = value => new Set(normalizeTaskText(value).split(/\\s+/).filter(w => w && !["a","an","and","the","to","for","of","in","on","with","make","made","more","their","my","this","that","task","improve","improving"].includes(w)).map(w => w.length > 4 && w.endsWith("s") ? w.slice(0,-1) : w));
+     const likelySameTask = (a,b) => {
+      const at = taskTokens(a.title), bt = taskTokens(b.title);
+      if (!at.size || !bt.size) return normalizeTaskText(a.title) === normalizeTaskText(b.title);
+      const overlap = [...at].filter(w => bt.has(w)).length;
+      const overlapRatio = overlap / Math.min(at.size,bt.size);
+      const jaccard = overlap / new Set([...at,...bt]).size;
+      const ap = normalizeTaskText(a.project), bp = normalizeTaskText(b.project);
+      if (ap && bp && ap !== bp) return false;
+      return normalizeTaskText(a.title) === normalizeTaskText(b.title) || (overlap >= 3 && overlapRatio >= 0.65 && jaccard >= 0.4);
+     };
      const existingRows = await env.DB.prepare("SELECT id, title, project, status FROM tasks WHERE status != 'completed' ORDER BY id DESC LIMIT 500").all();
-     const duplicate = (existingRows.results || []).find(t => normalizeTaskText(t.title) === normalizeTaskText(title) && normalizeTaskText(t.project) === normalizeTaskText(project));
+     const duplicate = (existingRows.results || []).find(t => likelySameTask(t,{title,project}));
      if (duplicate) return Response.json({ saved: false, duplicate: true, id: duplicate.id, title: duplicate.title, status: duplicate.status, message: "This task already exists as Task #" + duplicate.id + ". No duplicate was created." });
      const result = await env.DB.prepare("INSERT INTO tasks (title, project, description) VALUES (?, ?, ?)").bind(title, project, description).run();
      return Response.json({ saved: true, id: result.meta?.last_row_id });
@@ -211,9 +222,19 @@ export default {
       title = title.replace(/^[\s:;,.-]+|[\s.;,|]+$/g, "").replace(/^(?:task\s*:\s*)/i, "").trim().slice(0,200);
       project = project.replace(/^(?:the\s+)?/i, "").trim();
       if (title && !/^(task|to-?do|my task)$/i.test(title)) {
-       const normalize = value => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-       const normalizedTitle = normalize(title);
-       const duplicate = savedTasks.find(t => t.status !== "completed" && normalize(t.title) === normalizedTitle && normalize(t.project || "") === normalize(project));
+       const normalize = value => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+       const taskTokens = value => new Set(normalize(value).split(/\\s+/).filter(w => w && !["a","an","and","the","to","for","of","in","on","with","make","made","more","their","my","this","that","task","improve","improving"].includes(w)).map(w => w.length > 4 && w.endsWith("s") ? w.slice(0,-1) : w));
+       const likelySameTask = (a,b) => {
+        const at = taskTokens(a.title), bt = taskTokens(b.title);
+        if (!at.size || !bt.size) return normalize(a.title) === normalize(b.title);
+        const overlap = [...at].filter(w => bt.has(w)).length;
+        const overlapRatio = overlap / Math.min(at.size,bt.size);
+        const jaccard = overlap / new Set([...at,...bt]).size;
+        const ap = normalize(a.project), bp = normalize(b.project);
+        if (ap && bp && ap !== bp) return false;
+        return normalize(a.title) === normalize(b.title) || (overlap >= 3 && overlapRatio >= 0.65 && jaccard >= 0.4);
+       };
+       const duplicate = savedTasks.find(t => t.status !== "completed" && likelySameTask(t,{title,project}));
        if (duplicate) {
         taskActionReply = "This task is already on your pending task list as #" + duplicate.id + ": " + duplicate.title + ". No duplicate was created.";
        } else {
