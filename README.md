@@ -31,3 +31,5 @@ GitHub access is restricted to the exact repositories in `GITHUB_ALLOWED_REPOS`.
 - `/health`: checks whether the Worker is online.
 
 The Worker calls Gemini and GitHub server-side, so credentials are not exposed to visitors.
+
+<!-- Cloudflare production build trigger test: 2026-12-21 -->
