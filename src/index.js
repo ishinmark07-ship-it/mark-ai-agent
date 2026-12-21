@@ -237,7 +237,7 @@ export default {
     const toolsAvailable = !!(env.GITHUB_TOKEN && githubAllowedRepos.length);
     const modelsToTry = ["gemini-3.5-flash-lite", MODEL];
     let result, raw = "", data = {};
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 4; round++) {
      const requestBody = JSON.stringify({
       system_instruction: { parts: [{ text: baseInstructions + memoryInstructions + taskInstructions + (toolsAvailable ? "\n\nGITHUB PROJECT ACCESS: You may inspect files only in allowlisted repositories using list_project_files and read_project_file. You are READ-ONLY for now. Never claim to have edited, committed, or deployed code. Inspect the latest source before recommending changes." : "\n\nGitHub project access is not configured. Do not claim you can inspect or change GitHub repositories.") }] },
       contents: conversation,
