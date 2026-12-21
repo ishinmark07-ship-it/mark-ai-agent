@@ -6,7 +6,7 @@ A mobile-friendly AI assistant and project operator powered by OpenRouter and Cl
 
 1. Open the production Worker named `mark-ai-agent`.
 2. Connect this repository: `ishinmark07-ship-it/mark-ai-agent`.
-3. Use the repository root as the build directory and `npx wrangler deploy --config wrangler.jsonc` as the deploy command.
+3. Use the repository root as the build directory. For the first V6 release and future deployments, use `npx wrangler d1 migrations apply mark-ai-memory --remote --config wrangler.jsonc && npx wrangler deploy --config wrangler.jsonc` as the deploy command. This applies pending production migrations before deploying.
 4. Confirm the production D1 binding `DB` points to the existing database `mark-ai-memory`. Do not point production at the staging database.
 5. Under **Settings → Variables and Secrets**, configure:
    - Secret `OPENROUTER_API_KEY`: an OpenRouter API key. The Worker currently requests `openrouter/free`; free-model availability and routing can vary.
@@ -24,7 +24,7 @@ Never put API keys or tokens in this repository, browser code, or chat messages.
 - Wrangler config: `wrangler.staging.jsonc`
 - Deploy command: `npx wrangler deploy --config wrangler.staging.jsonc`
 
-Keep staging and production secrets and D1 databases separate. The SQL file under `migrations/staging/` is explicitly staging-only; do not apply it to the production database. The existing production D1 database must remain attached to the production Worker.
+Keep staging and production secrets and D1 databases separate. The SQL file under `migrations/staging/` is explicitly staging-only; do not apply it to the production database. Production uses only the separate `migrations/` directory. Its V6 migration adds `priority` and `depends_on` to existing tasks without deleting task records. The existing production D1 database must remain attached to the production Worker.
 
 ## GitHub project access and safe changes
 
