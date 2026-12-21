@@ -6,7 +6,7 @@ const PAGE = `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <meta name="theme-color" content="#101827">
-<title>MARK AI Assistant</title>
+<title>MARK AI V6</title>
 <style>
 :root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#edf2f7;font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100dvh;display:flex;justify-content:center}.app{width:100%;max-width:760px;min-height:100dvh;display:flex;flex-direction:column;background:#101827}.top{padding:14px 12px;border-bottom:1px solid #273449;display:flex;align-items:center;gap:10px;flex-wrap:wrap;position:relative;z-index:10}
 .top button{position:relative;z-index:11;flex:1 1 auto;min-width:0;min-height:44px;cursor:pointer;touch-action:manipulation;pointer-events:auto}
