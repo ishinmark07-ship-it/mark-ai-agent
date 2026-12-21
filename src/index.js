@@ -219,11 +219,11 @@ export default {
     // Update task status only when the user explicitly names a task number and status.
      // Only accept an explicit status command tied to a task number.
      // This avoids changing a task when the user merely discusses words like "done" or "blocked".
-     const statusCommand = latestUserText.match(/(?:\\b(?:set|mark|update)\\s+)?\\btask\\s*#?\\s*(\\d+)\\s+(?:to|as)\\s+(in\\s+progress|pending|blocked|completed|complete|done)\\b/i)
-      || latestUserText.match(/\\btask\\s*#?\\s*(\\d+)\\s+(?:is\\s+now|is)\\s+(in\\s+progress|pending|blocked|completed|complete|done)\\b/i);
-     if (statusCommand && !/\\b(?:not|never|dont|don't|do not)\\b/i.test(latestUserText)) {
+     const statusCommand = latestUserText.match(/(?:\b(?:set|mark|update)\s+)?\btask\s*#?\s*(\d+)\s+(?:to|as)\s+(in\s+progress|pending|blocked|completed|complete|done)\b/i)
+      || latestUserText.match(/\btask\s*#?\s*(\d+)\s+(?:is\s+now|is)\s+(in\s+progress|pending|blocked|completed|complete|done)\b/i);
+     if (statusCommand && !/\b(?:not|never|dont|don't|do not)\b/i.test(latestUserText)) {
       const id = Number(statusCommand[1]);
-      const phrase = statusCommand[2].toLowerCase().replace(/\\s+/g, " ");
+      const phrase = statusCommand[2].toLowerCase().replace(/\s+/g, " ");
       const nextStatus = /^(done|complete|completed)$/.test(phrase) ? "completed"
        : phrase === "blocked" ? "blocked"
        : phrase === "in progress" ? "in_progress" : "pending";
