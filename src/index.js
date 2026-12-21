@@ -157,7 +157,7 @@ export default {
     if (!putResponse.ok) { await env.DB.prepare("UPDATE github_change_proposals SET status = 'failed' WHERE id = ?").bind(id).run(); return Response.json({ error: "GitHub branch was created, but the file update failed (HTTP " + putResponse.status + "): " + (putData.message || putRaw.slice(0,200)) + ". The main branch was not changed." }, { status: 502 }); }
     const commitSha = putData.commit?.sha || "";
     await env.DB.prepare("UPDATE github_change_proposals SET status = 'applied', branch = ?, commit_sha = ? WHERE id = ?").bind(branchName, commitSha, id).run();
-    return Response.json({ applied: true, reply: "Approved. MARK AI saved the change to a separate review branch; your main branch was not changed.\\n\\nRepository: " + proposal.repository + "\\nFile: " + proposal.path + "\\nBranch: " + branchName + "\\nCommit: " + commitSha + "\\nReview it here: https://github.com/" + proposal.repository + "/tree/" + encodeURIComponent(branchName) });
+    return Response.json({ applied: true, reply: "Approved. MARK AI saved the change to a separate review branch; your main branch was not changed.\n\nRepository: " + proposal.repository + "\nFile: " + proposal.path + "\nBranch: " + branchName + "\nCommit: " + commitSha + "\\nReview it here: https://github.com/" + proposal.repository + "/tree/" + encodeURIComponent(branchName) });
    } catch (error) { return Response.json({ error: "Could not apply approved change: " + (error?.message || "unknown error") }, { status: 500 }); }
   }
   if (request.method === "POST" && url.pathname === "/api/chat") {
@@ -268,7 +268,7 @@ export default {
       const patchRaw = await patchResponse.text(); let patchFile = {}; try { patchFile = JSON.parse(patchRaw); } catch {}
       if (!patchResponse.ok) return { error: "Could not fetch latest source (HTTP " + patchResponse.status + "): " + (patchFile.message || patchRaw.slice(0,200)) };
       if (patchFile.type !== "file" || !patchFile.content) return { error: "The selected path is not a readable text file." };
-      let fullContent; try { fullContent = new TextDecoder().decode(Uint8Array.from(atob(patchFile.content.replace(/\\s/g,"")), c => c.charCodeAt(0))); } catch { return { error: "Could not decode the selected file as UTF-8 text." }; }
+      let fullContent; try { fullContent = new TextDecoder().decode(Uint8Array.from(atob(patchFile.content.replace(/\s/g,"")), c => c.charCodeAt(0))); } catch { return { error: "Could not decode the selected file as UTF-8 text." }; }
       const firstIndex = fullContent.indexOf(searchText);
       if (firstIndex < 0) return { error: "Exact search_text not found in latest file. Re-read and prepare a fresh patch." };
       if (fullContent.indexOf(searchText, firstIndex + searchText.length) >= 0) return { error: "search_text appears more than once. Include more surrounding lines so it matches exactly one location." };
@@ -295,9 +295,9 @@ export default {
      try { const bytes = Uint8Array.from(atob(payload.content.replace(/\s/g,"")), c => c.charCodeAt(0)); content = new TextDecoder().decode(bytes); }
      catch { return { error: "Could not decode this file as UTF-8 text." }; }
      if (name === "read_project_file" && (args.start_line || args.end_line)) {
-      const lines = content.split("\\n"), start = Math.max(1, Number(args.start_line) || 1), end = Math.min(lines.length, Number(args.end_line) || Math.min(lines.length,start+250));
+      const lines = content.split("\n"), start = Math.max(1, Number(args.start_line) || 1), end = Math.min(lines.length, Number(args.end_line) || Math.min(lines.length,start+250));
       if (end < start || end-start > 400) return { error: "Choose a valid line range of no more than 400 lines." };
-      content = lines.slice(start-1,end).map((line,index)=>String(start+index).padStart(5," ")+": "+line).join("\\n");
+      content = lines.slice(start-1,end).map((line,index)=>String(start+index).padStart(5," ")+": "+line).join("\n");
      }
      if (content.length > 18000) content = content.slice(0,18000) + "\\n[File truncated at 18,000 characters. Use start_line and end_line for a focused section.]";
      return { repository, path:payload.path, sha:payload.sha, content };
