@@ -29,14 +29,14 @@ test("unknown routes return 404", async () => {
   assert.equal(response.status, 404);
 });
 
-test("chat fails closed when the Gemini secret is missing", async () => {
+test("chat fails closed when the OpenRouter secret is missing", async () => {
   const response = await worker.fetch(request("/api/chat", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Hello" }] }] })
   }), {});
   assert.equal(response.status, 500);
-  assert.match((await response.json()).error, /GEMINI_API_KEY secret is missing/);
+  assert.match((await response.json()).error, /OPENROUTER_API_KEY secret is missing/);
 });
 
 test("task endpoint rejects requests without the private memory key", async () => {
