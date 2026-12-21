@@ -1,4 +1,4 @@
-const MODEL = "openrouter/free";
+const MODEL_DEFAULT = "openrouter/free";
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -252,6 +252,7 @@ export default {
   }
   if (request.method === "POST" && url.pathname === "/api/chat") {
    if (!env.OPENROUTER_API_KEY) return Response.json({ error: "Server setup incomplete: OPENROUTER_API_KEY secret is missing." }, { status: 500 });
+    const model = String(env.MARK_AI_MODEL || MODEL_DEFAULT).trim() || MODEL_DEFAULT;
    try {
     const body = await request.json();
     const contents = Array.isArray(body.contents) ? body.contents.slice(-16) : [];
@@ -433,7 +434,7 @@ export default {
     let result = null, raw = "", data = {}, finalText = "";
     for (let round = 0; round < 7; round++) {
      const requestBody = {
-      model: MODEL,
+      model: model,
       messages: [{ role: "system", content: systemText }, ...conversation],
       temperature: 0.4,
       max_tokens: 1400,
@@ -503,7 +504,7 @@ export default {
        method: "POST",
        headers: { "content-type": "application/json", "authorization": "Bearer " + env.OPENROUTER_API_KEY },
        body: JSON.stringify({
-        model: MODEL,
+        model: model,
         messages: [{ role: "system", content: systemText + "\n\nRECOVERY MODE: Answer the user's latest request directly in plain text. Do not call tools or claim external actions." }, ...conversation],
         temperature: 0.3,
         max_tokens: 900
