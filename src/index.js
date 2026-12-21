@@ -165,7 +165,7 @@ export default {
       }
      }
     // Update task status only when the user explicitly names a task number and status.
-     const taskIdMatch = latestUserText.match(/\b(?:task\s*)?#?\s*(\d+)\b/i);
+     const taskIdMatch = latestUserText.match(/(?:\btask\s*#?\s*|#)(\d+)\b/i);
      const statusIntent = /\b(in progress|started|start|working on|blocked|stuck|pending|not started|done|complete|completed|finished)\b/i.exec(latestUserText);
      if (taskIdMatch && statusIntent) {
       const phrase = statusIntent[1].toLowerCase();
