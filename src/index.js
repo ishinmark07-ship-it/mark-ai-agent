@@ -396,7 +396,7 @@ export default {
        generationConfig: { temperature: 0.3, maxOutputTokens: 900 }
       });
       for (const recoveryModel of modelsToTry) {
-       const recoveryResponse = await fetch(\`https://generativelanguage.googleapis.com/v1beta/models/\${recoveryModel}:generateContent\`, {
+       const recoveryResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${recoveryModel}:generateContent`, {
         method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
         body: recoveryBody, signal: recoveryController.signal
        });
