@@ -180,7 +180,7 @@ export default {
      // This avoids changing a task when the user merely discusses words like "done" or "blocked".
      const statusCommand = latestUserText.match(/(?:\\b(?:set|mark|update)\\s+)?\\btask\\s*#?\\s*(\\d+)\\s+(?:to|as)\\s+(in\\s+progress|pending|blocked|completed|complete|done)\\b/i)
       || latestUserText.match(/\\btask\\s*#?\\s*(\\d+)\\s+(?:is\\s+now|is)\\s+(in\\s+progress|pending|blocked|completed|complete|done)\\b/i);
-     if (statusCommand && !/\\b(?:not|never|dont|don't|do not)\\s+(?:mark\\s+)?(?:it\\s+)?(?:as\\s+)?(?:done|complete|completed|blocked|pending|in\\s+progress)\\b/i.test(latestUserText)) {
+     if (statusCommand && !/\\b(?:not|never|dont|don't|do not)\\b/i.test(latestUserText)) {
       const id = Number(statusCommand[1]);
       const phrase = statusCommand[2].toLowerCase().replace(/\\s+/g, " ");
       const nextStatus = /^(done|complete|completed)$/.test(phrase) ? "completed"
