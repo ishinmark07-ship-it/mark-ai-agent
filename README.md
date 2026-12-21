@@ -1,40 +1,48 @@
 # MARK AI Personal Assistant
 
-A mobile-friendly AI assistant and project manager powered by Google Gemini and Cloudflare Workers.
+A mobile-friendly AI assistant and project operator powered by OpenRouter and Cloudflare Workers.
 
-## Deploy with Cloudflare Workers
+## Production deployment
 
-1. Open the Worker named `mark-ai-agent`.
-2. Connect this GitHub repository: `ishinmark07-ship-it/mark-ai-agent`.
-3. Use the repository root as the build/deploy directory. Entry point: `src/index.js`; Wrangler config: `wrangler.jsonc`.
-4. Under **Settings → Variables and Secrets**, configure:
-   - Secret `GEMINI_API_KEY`: your Gemini API key.
+1. Open the production Worker named `mark-ai-agent`.
+2. Connect this repository: `ishinmark07-ship-it/mark-ai-agent`.
+3. Use the repository root as the build directory and `npx wrangler deploy --config wrangler.jsonc` as the deploy command.
+4. Confirm the production D1 binding `DB` points to the existing database `mark-ai-memory`. Do not point production at the staging database.
+5. Under **Settings → Variables and Secrets**, configure:
+   - Secret `OPENROUTER_API_KEY`: an OpenRouter API key. The Worker currently requests `openrouter/free`; free-model availability and routing can vary.
    - Secret `MARK_MEMORY_TOKEN`: a private access key for task, memory, and code-change approval actions.
-   - Secret `GITHUB_TOKEN`: a GitHub fine-grained personal access token limited to the exact repositories MARK AI is allowed to inspect and modify. Grant **Contents: Read and write**. The token is used server-side only; never put it in browser code or this repository.
+   - Secret `GITHUB_TOKEN`: a fine-grained GitHub token limited to the exact repositories MARK AI needs. Grant **Contents: Read and write** because approved proposals create a separate review branch and commit a file.
    - Variable `GITHUB_ALLOWED_REPOS`: comma-separated full repository names, for example `ishinmark07-ship-it/mark-ai-agent,ishinmark07-ship-it/zombie-survival-game`.
-5. Save and deploy the Worker.
+6. Save the secrets and variables. Deploy only after the production configuration is ready.
 
-Never put API keys or tokens in this repository, browser code, or chat messages. Configure secrets in Cloudflare Worker settings only.
+Never put API keys or tokens in this repository, browser code, or chat messages. Configure secrets in Cloudflare Worker settings only. Never paste secret values into support chats.
+
+## Isolated staging deployment
+
+- Worker: `mark-ai-agent-staging`
+- D1 database: `mark-ai-memory-staging`
+- Wrangler config: `wrangler.staging.jsonc`
+- Deploy command: `npx wrangler deploy --config wrangler.staging.jsonc`
+
+Keep staging and production secrets and D1 databases separate. The SQL file under `migrations/staging/` is explicitly staging-only; do not apply it to the production database. The existing production D1 database must remain attached to the production Worker.
 
 ## GitHub project access and safe changes
 
-MARK AI supports:
-- Listing files and folders in allowlisted repositories.
-- Reading text files and inspecting focused line ranges.
-- Preparing an exact text-replacement proposal after reading the latest source.
-- Applying a proposal only after the user enters its exact `APPROVE CHANGE <id>` command while authenticated with the private MARK AI access key.
+MARK AI can:
+- List files and folders in repositories explicitly included in `GITHUB_ALLOWED_REPOS`.
+- Read text files and inspect focused line ranges.
+- Prepare an exact text-replacement proposal after reading the latest source.
+- Apply a proposal only after the user enters its exact `APPROVE CHANGE <id>` command while authenticated with the private MARK AI access key.
 
-Change proposals are stored in the D1 database, expire after 24 hours, and are checked against the original file SHA before applying. An approved change is committed to a separate `mark-ai/proposal-<id>` review branch. The `main` branch is not changed by this approval flow, and the Worker does not automatically deploy the proposed code. Review and test the branch before merging or deploying it.
+Change proposals are stored in D1, expire after 24 hours, and are checked against the original file SHA before applying. An approved change is committed to a separate `mark-ai/proposal-<id>` review branch. This approval flow does not change `main` and does not automatically deploy the proposed code. Review and test the branch before merging or deploying it.
 
-The GitHub token must have Contents read/write permission because the approval endpoint creates a branch and commits the approved file. Keep the token restricted to only the repositories MARK AI needs. Do not grant broad organization access or unrelated permissions.
+Keep the GitHub token restricted to only the repositories MARK AI needs. Do not grant broad organization access or unrelated permissions.
 
-## Validation
+## Validation and health check
 
-GitHub Actions checks Worker JavaScript syntax, runs the Node.js smoke tests, and performs a Wrangler dry-run build on pull requests and pushes to the main, mark-ai, and staging branches.
-
-## Health check
+GitHub Actions checks Worker JavaScript syntax, runs the Node.js smoke tests, and performs Wrangler dry-run builds for the production and isolated staging configurations.
 
 - Home page: the chat interface.
-- `/health`: checks whether the Worker is online.
+- `/health`: confirms that the Worker is online. It does not by itself verify AI-provider or GitHub connectivity.
 
-The Worker calls Gemini and GitHub server-side, so credentials are not exposed to visitors.
+The Worker calls OpenRouter and GitHub server-side, so credentials are not exposed to visitors.
