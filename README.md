@@ -1,17 +1,33 @@
 # MARK AI Personal Assistant
 
-A mobile-friendly AI chat assistant powered by Google Gemini and Cloudflare Workers.
+A mobile-friendly AI assistant and project manager powered by Google Gemini and Cloudflare Workers.
 
 ## Deploy with Cloudflare Workers
 
-1. In Cloudflare, open **Workers & Pages** and create or open the Worker named `mark-ai-agent`.
+1. Open the Worker named `mark-ai-agent`.
 2. Connect this GitHub repository: `ishinmark07-ship-it/mark-ai-agent`.
-3. Set the build/deploy configuration to use the repository root. The Worker entry point is `src/index.js`; Wrangler config is `wrangler.jsonc`.
-4. In Worker **Settings → Variables and Secrets**, add a secret named `GEMINI_API_KEY` and paste your Gemini API key. Never put the key in GitHub or browser code.
-5. Deploy the Worker.
+3. Use the repository root as the build/deploy directory. Entry point: `src/index.js`; Wrangler config: `wrangler.jsonc`.
+4. Under **Settings → Variables and Secrets**, configure:
+   - Secret `GEMINI_API_KEY`: your Gemini API key.
+   - Secret `MARK_MEMORY_TOKEN`: a private access key for task and memory management.
+   - Secret `GITHUB_TOKEN`: a GitHub fine-grained personal access token with **Contents: Read-only** permission for the repositories MARK AI is allowed to inspect.
+   - Variable `GITHUB_ALLOWED_REPOS`: comma-separated full repository names, for example `ishinmark07-ship-it/mark-ai-agent,ishinmark07-ship-it/zombie-survival-game`.
+5. Save and deploy the Worker.
 
-The home page is the chat interface. Visit `/health` to check whether the Worker is online.
+Never put API keys or tokens in this repository, browser code, or chat messages.
 
-## Notes
+## GitHub project access
 
-The Worker calls Gemini server-side, so the API key is not exposed to visitors. The model is configured in `src/index.js`.
+MARK AI supports read-only project inspection through Gemini function calling:
+- List files and folders in an allowlisted repository.
+- Read text files and inspect their latest contents.
+- Use the inspected source to explain issues and prepare an upgrade plan.
+
+GitHub access is restricted to the exact repositories in `GITHUB_ALLOWED_REPOS`. The current implementation is read-only: it cannot commit, edit, or deploy project files. Write access should be added as a separate approval-gated capability.
+
+## Health check
+
+- Home page: the chat interface.
+- `/health`: checks whether the Worker is online.
+
+The Worker calls Gemini and GitHub server-side, so credentials are not exposed to visitors.
