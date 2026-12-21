@@ -176,19 +176,23 @@ export default {
       }
      }
     // Update task status only when the user explicitly names a task number and status.
-     const taskIdMatch = latestUserText.match(/(?:\btask\s*#?\s*|#)(\d+)\b/i);
-     const statusIntent = /\b(in progress|started|start|working on|blocked|stuck|pending|not started|done|complete|completed|finished)\b/i.exec(latestUserText);
-     if (taskIdMatch && statusIntent) {
-      const phrase = statusIntent[1].toLowerCase();
-      const nextStatus = /\b(done|complete|completed|finished)\b/.test(phrase) ? "completed"
-       : /\b(blocked|stuck)\b/.test(phrase) ? "blocked"
-       : /\b(in progress|started|start|working on)\b/.test(phrase) ? "in_progress" : "pending";
-      const id = Number(taskIdMatch[1]);
+     // Only accept an explicit status command tied to a task number.
+     // This avoids changing a task when the user merely discusses words like "done" or "blocked".
+     const statusCommand = latestUserText.match(/(?:\\b(?:set|mark|update)\\s+)?\\btask\\s*#?\\s*(\\d+)\\s+(?:to|as)\\s+(in\\s+progress|pending|blocked|completed|complete|done)\\b/i)
+      || latestUserText.match(/\\btask\\s*#?\\s*(\\d+)\\s+(?:is\\s+now|is)\\s+(in\\s+progress|pending|blocked|completed|complete|done)\\b/i);
+     if (statusCommand && !/\\b(?:not|never|dont|don't|do not)\\s+(?:mark\\s+)?(?:it\\s+)?(?:as\\s+)?(?:done|complete|completed|blocked|pending|in\\s+progress)\\b/i.test(latestUserText)) {
+      const id = Number(statusCommand[1]);
+      const phrase = statusCommand[2].toLowerCase().replace(/\\s+/g, " ");
+      const nextStatus = /^(done|complete|completed)$/.test(phrase) ? "completed"
+       : phrase === "blocked" ? "blocked"
+       : phrase === "in progress" ? "in_progress" : "pending";
       const existing = savedTasks.find(t => t.id === id);
       if (existing) {
        await env.DB.prepare("UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(nextStatus, id).run();
        savedTasks = savedTasks.map(t => t.id === id ? {...t,status:nextStatus} : t);
        taskActionReply = "Task #" + id + " (" + existing.title + ") updated to " + nextStatus.replace("_"," ") + ".";
+      } else {
+       taskActionReply = "I couldn't find Task #" + id + " in the current task list, so nothing was changed.";
       }
      }
     }
@@ -196,7 +200,7 @@ export default {
      const rows = await env.DB.prepare("SELECT memory FROM memories ORDER BY id DESC LIMIT 30").all();
      savedMemories = (rows.results || []).reverse().map(row => row.memory);
     }
-    const baseInstructions = "You are MARK AI V3.2 Smart Task Manager, a helpful personal AI assistant and project manager. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. Guide the user one step at a time, especially on Android and free tools when relevant. PROJECT MANAGER MODE: Group tasks by project. Treat statuses as pending, in_progress, blocked, or completed. When asked for a project update, report completed work, active work, blockers, pending tasks, and one practical next action. Suggest the highest-priority next task based only on known task details; explain when priority is uncertain. If the user reports starting, blocking, or completing a task, update its status only when they provide an explicit task number and clear status wording. Keep separate projects separate. Do not invent progress, deadlines, budgets, or completed work. When the user clearly asks to add/track/create a task, save it to the permanent task list automatically on the server without requiring the browser-session private memory key; confirm only if the server confirms it. Avoid duplicate pending tasks. Task list viewing and private memories remain protected. Mark tasks completed only after explicit user confirmation. When asked about tasks, summarize the saved task list. When the user provides a meaningful project update, offer a concise ready-to-save memory line. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts.";
+    const baseInstructions = "You are MARK AI V3.11 Smart Task Manager, a helpful personal AI assistant and project manager. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. Guide the user one step at a time, especially on Android and free tools when relevant. PROJECT MANAGER MODE: Group tasks by project. Treat statuses as pending, in_progress, blocked, or completed. When asked for a project update, report completed work, active work, blockers, pending tasks, and one practical next action. Suggest the highest-priority next task based only on known task details; explain when priority is uncertain. If the user reports starting, blocking, or completing a task, update its status only when they provide an explicit task number and clear status wording. Keep separate projects separate. Do not invent progress, deadlines, budgets, or completed work. When the user clearly asks to add/track/create a task, save it to the permanent task list automatically on the server without requiring the browser-session private memory key; confirm only if the server confirms it. Avoid duplicate pending tasks. Task list viewing and private memories remain protected. Mark tasks completed only after explicit user confirmation. When asked about tasks, summarize the saved task list. When the user provides a meaningful project update, offer a concise ready-to-save memory line. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts.";
     const memoryInstructions = savedMemories.length ? "\n\nSaved memories (use only when relevant):\n- " + savedMemories.join("\n- ") : "";
     const taskInstructions = savedTasks.length ? "\n\nCurrent task list from permanent database (source of truth):\n" + savedTasks.map(t => "#" + t.id + " [" + t.status + "] " + t.title + (t.project ? " | Project: " + t.project : "") + (t.description ? " | " + t.description : "")).join("\n") : "\n\nNo tasks currently loaded from permanent task database.";
     const requestBody = JSON.stringify({
