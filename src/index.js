@@ -116,8 +116,9 @@ export default {
      const existingRows = await env.DB.prepare("SELECT id, title, project, status FROM tasks WHERE status != 'completed' ORDER BY id DESC LIMIT 500").all();
      const duplicate = (existingRows.results || []).find(t => likelySameTask(t,{title,project}));
      if (duplicate) return Response.json({ saved: false, duplicate: true, id: duplicate.id, title: duplicate.title, status: duplicate.status, message: "This task already exists as Task #" + duplicate.id + ". No duplicate was created." });
-     const dependencyIds = [...new Set(dependsOn.split(",").map(x => Number(x.trim())).filter(Boolean))];
-     if (dependencyIds.some(x => !Number.isInteger(x) || x < 1)) return Response.json({ error: "Dependencies must be comma-separated existing task numbers." }, { status: 400 });
+     const dependencyParts = dependsOn ? dependsOn.split(",").map(x => x.trim()) : [];
+     if (dependencyParts.some(x => !/^\d+$/.test(x))) return Response.json({ error: "Dependencies must be comma-separated existing task numbers, for example 3, 8." }, { status: 400 });
+     const dependencyIds = [...new Set(dependencyParts.map(Number))];
      for (const dependencyId of dependencyIds) { const found = await env.DB.prepare("SELECT id FROM tasks WHERE id = ?").bind(dependencyId).first(); if (!found) return Response.json({ error: "Dependency Task #" + dependencyId + " does not exist." }, { status: 400 }); }
      const result = await env.DB.prepare("INSERT INTO tasks (title, project, description, due_date, priority, depends_on) VALUES (?, ?, ?, ?, ?, ?)").bind(title, project, description, dueDate || null, priority, dependencyIds.join(",")).run();
      return Response.json({ saved: true, id: result.meta?.last_row_id });
@@ -139,7 +140,30 @@ export default {
      if (!Number.isInteger(id) || id < 1 || (!hasProject && !hasTitle && !hasStatus && !hasDueDate && !hasPriority && !hasDependsOn)) return Response.json({ error: "Provide a valid task ID and at least one field to update." }, { status: 400 });
      if (hasStatus && !["pending", "in_progress", "blocked", "completed"].includes(status)) return Response.json({ error: "Invalid task status." }, { status: 400 });
      if (hasPriority && !["critical","high","medium","low"].includes(priority)) return Response.json({ error: "Priority must be critical, high, medium, or low." }, { status: 400 });
-     if (hasDependsOn) { const ids = [...new Set(dependsOn.split(",").map(x => Number(x.trim())).filter(Boolean))]; if (ids.some(x => !Number.isInteger(x) || x < 1 || x === id)) return Response.json({ error: "Dependencies must be valid task numbers and cannot include the task itself." }, { status: 400 }); for (const depId of ids) { const found = await env.DB.prepare("SELECT id FROM tasks WHERE id = ?").bind(depId).first(); if (!found) return Response.json({ error: "Dependency Task #" + depId + " does not exist." }, { status: 400 }); } }
+     if (hasDependsOn) {
+      const dependencyParts = dependsOn ? dependsOn.split(",").map(x => x.trim()) : [];
+      if (dependencyParts.some(x => !/^\d+$/.test(x))) return Response.json({ error: "Dependencies must be comma-separated task numbers, for example 3, 8." }, { status: 400 });
+      const ids = [...new Set(dependencyParts.map(Number))];
+      if (ids.some(x => !Number.isInteger(x) || x < 1 || x === id)) return Response.json({ error: "Dependencies must be valid task numbers and cannot include the task itself." }, { status: 400 });
+      for (const depId of ids) { const found = await env.DB.prepare("SELECT id FROM tasks WHERE id = ?").bind(depId).first(); if (!found) return Response.json({ error: "Dependency Task #" + depId + " does not exist." }, { status: 400 }); }
+      if (ids.length) {
+       const graphRows = await env.DB.prepare("SELECT id, depends_on FROM tasks").all();
+       const graph = new Map((graphRows.results || []).map(row => [Number(row.id), String(row.depends_on || "").split(",").map(x => Number(x.trim())).filter(x => Number.isInteger(x) && x > 0)]));
+       const visited = new Set();
+       const reachesCurrent = start => {
+        const stack = [start];
+        while (stack.length) {
+         const current = stack.pop();
+         if (current === id) return true;
+         if (visited.has(current)) continue;
+         visited.add(current);
+         stack.push(...(graph.get(current) || []));
+        }
+        return false;
+       };
+       if (ids.some(reachesCurrent)) return Response.json({ error: "This dependency would create a circular task chain. Choose tasks that do not depend on this task." }, { status: 400 });
+      }
+     }
      const updates = [], values = [];
      if (hasTitle) { const title = String(body.title || "").trim().slice(0,200); if (!title) return Response.json({ error: "Task title cannot be empty." }, { status: 400 }); updates.push("title = ?"); values.push(title); }
      if (hasProject) { updates.push("project = ?"); values.push(String(body.project || "").trim().slice(0,200)); }
