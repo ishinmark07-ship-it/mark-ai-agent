@@ -17,6 +17,11 @@ test("home page serves the chat interface", async () => {
   const html = await response.text();
   assert.match(html, /MARK AI/);
   assert.match(html, /api\/chat/);
+  assert.match(response.headers.get("content-security-policy") || "", /default-src 'self'/);
+  assert.equal(response.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(response.headers.get("x-frame-options"), "DENY");
+  assert.equal(response.headers.get("referrer-policy"), "no-referrer");
+  assert.match(response.headers.get("permissions-policy") || "", /camera=\(\)/);
 });
 
 test("unknown routes return 404", async () => {
@@ -36,5 +41,20 @@ test("chat fails closed when the Gemini secret is missing", async () => {
 
 test("task endpoint rejects requests without the private memory key", async () => {
   const response = await worker.fetch(request("/api/tasks"), {});
+  assert.equal(response.status, 401);
+});
+
+
+test("private memories reject requests without the access key", async () => {
+  const response = await worker.fetch(request("/api/memory"), {});
+  assert.equal(response.status, 401);
+});
+
+test("GitHub change approval rejects requests without the access key", async () => {
+  const response = await worker.fetch(request("/api/changes/approve", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ id: "00000000-0000-4000-8000-000000000000" })
+  }), {});
   assert.equal(response.status, 401);
 });
