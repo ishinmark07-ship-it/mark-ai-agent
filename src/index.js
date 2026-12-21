@@ -132,30 +132,30 @@ export default {
      savedTasks = taskRows.results || [];
      // Auto-create a task only when the user clearly asks MARK AI to track/add one.
      const latestUserText = [...clean].reverse().find(x => x.role === "user")?.parts?.[0]?.text || "";
-     const taskIntent = /\\b(add|create|make|track|save|remind me to|put .* on my task list|add this to my tasks|make this a task)\\b/i.test(latestUserText);
+     const taskIntent = /\b(add|create|make|track|save|remind me to|put .* on my task list|add this to my tasks|make this a task)\b/i.test(latestUserText);
      if (taskIntent && latestUserText.length < 700) {
-      const title = latestUserText.replace(/^(please\\s+)?(add|create|make|track|save)\\s+(a\\s+)?(task|to-?do)[:\\s-]*/i, "").trim().slice(0, 200);
+      const title = latestUserText.replace(/^(please\s+)?(add|create|make|track|save)\s+(a\s+)?(task|to-?do)[:\s-]*/i, "").trim().slice(0, 200);
       if (title && !/^(task|to-?do)$/i.test(title)) {
        const duplicate = await env.DB.prepare("SELECT id FROM tasks WHERE status = 'pending' AND lower(title) = lower(?) LIMIT 1").bind(title).first();
        if (!duplicate) {
-        const projectMatch = latestUserText.match(/\\bproject\\s*:\\s*([^|.\\n]+)/i);
+        const projectMatch = latestUserText.match(/\bproject\s*:\s*([^|.\n]+)/i);
         await env.DB.prepare("INSERT INTO tasks (title, project, description) VALUES (?, ?, ?)").bind(title, projectMatch ? projectMatch[1].trim().slice(0,200) : "", "Added automatically from MARK AI chat").run();
         savedTasks.unshift({title, project: projectMatch ? projectMatch[1].trim() : "", description:"Added automatically from MARK AI chat",status:"pending"});
        }
       }
      }
      // Complete a matching task only when the user explicitly says it is done.
-     if (/\\b(mark|set|complete|finish)\\b.*\\b(task|done|completed)\\b/i.test(latestUserText) || /\\b(task|this)\\b.*\\b(done|completed|finished)\\b/i.test(latestUserText)) {
-      const taskId = latestUserText.match(/#?\\s*(\\d+)\\b/);
-      if (taskId && /\\b(done|complete|completed|finished)\\b/i.test(latestUserText)) {
+     if (/\b(mark|set|complete|finish)\b.*\b(task|done|completed)\b/i.test(latestUserText) || /\b(task|this)\b.*\b(done|completed|finished)\b/i.test(latestUserText)) {
+      const taskId = latestUserText.match(/#?\s*(\d+)\b/);
+      if (taskId && /\b(done|complete|completed|finished)\b/i.test(latestUserText)) {
        await env.DB.prepare("UPDATE tasks SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(Number(taskId[1])).run();
        savedTasks = savedTasks.map(t => t.id === Number(taskId[1]) ? {...t,status:"completed"} : t);
       }
      }
     }
     const baseInstructions = "You are MARK AI V3.2 Smart Task Manager, a helpful personal AI assistant and project manager. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. Guide the user one step at a time, especially on Android and free tools when relevant. PROJECT MANAGER MODE: Use relevant saved memories and task list to identify projects, latest progress, completed work, current issues, pending tasks, and next steps. Keep separate projects separate. Do not invent progress, deadlines, budgets, or completed work. When the user clearly asks to add/track/create a task, save it to the permanent task list automatically if the private memory key is authorized; confirm the task was saved only if the server confirms it. Avoid duplicate pending tasks. If no private key is active, explain that the Add task button is the manual alternative. Mark tasks completed only after explicit user confirmation. When asked about tasks, summarize the saved task list. When the user provides a meaningful project update, offer a concise ready-to-save memory line. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts.";
-    const memoryInstructions = savedMemories.length ? "\\n\\nSaved memories (use only when relevant):\\n- " + savedMemories.join("\\n- ") : "";
-    const taskInstructions = savedTasks.length ? "\\n\\nCurrent task list from permanent database (source of truth):\\n" + savedTasks.map(t => "#" + t.id + " [" + t.status + "] " + t.title + (t.project ? " | Project: " + t.project : "") + (t.description ? " | " + t.description : "")).join("\\n") : "\\n\\nNo tasks currently loaded from permanent task database.";
+    const memoryInstructions = savedMemories.length ? "\n\nSaved memories (use only when relevant):\n- " + savedMemories.join("\n- ") : "";
+    const taskInstructions = savedTasks.length ? "\n\nCurrent task list from permanent database (source of truth):\n" + savedTasks.map(t => "#" + t.id + " [" + t.status + "] " + t.title + (t.project ? " | Project: " + t.project : "") + (t.description ? " | " + t.description : "")).join("\n") : "\n\nNo tasks currently loaded from permanent task database.";
     const requestBody = JSON.stringify({
      system_instruction: { parts: [{ text: baseInstructions + memoryInstructions + taskInstructions }] },
      contents: clean,
