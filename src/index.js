@@ -270,7 +270,7 @@ export default {
     // Private memories remain protected by MARK_MEMORY_TOKEN.
     if (env.DB) {
      await env.DB.prepare("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, project TEXT DEFAULT '', description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP, due_date TEXT, priority TEXT NOT NULL DEFAULT 'medium', depends_on TEXT DEFAULT '')").run();
-     const taskRows = await env.DB.prepare("SELECT id, title, project, description, status, due_date FROM tasks ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'pending' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END, id DESC LIMIT 100").all();
+     const taskRows = await env.DB.prepare("SELECT id, title, project, description, status, due_date, priority, depends_on FROM tasks ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'pending' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END, id DESC LIMIT 100").all();
      savedTasks = taskRows.results || [];
      const latestUserText = [...clean].reverse().find(x => x.role === "user")?.parts?.[0]?.text || "";
      const taskIntent = /\b(?:add|create|make|track)\s+(?:(?:a|an|new)\s+)?(?:task|to-?do)\b|\bremind me to\b|\bput\b.{0,100}\b(?:on|in)\s+(?:my\s+)?task list\b|\badd this to my tasks\b|\bmake this a task\b|\bsave\b.{0,80}\b(?:as a\s+)?task\b|\bgaw[a-z]* ng task\b|\bgumawa ng task\b|\bidagdag.*task\b/i.test(latestUserText);
