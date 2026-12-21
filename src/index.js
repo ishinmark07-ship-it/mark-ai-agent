@@ -350,7 +350,31 @@ export default {
      return Response.json({ error: "Gemini models are temporarily unavailable. Please try again shortly. Details: HTTP " + result.status + ": " + providerMessage }, { status: result.status === 429 ? 429 : 502 });
     }
     const candidate = data.candidates?.[0];
-    const reply = taskActionReply || candidate?.content?.parts?.map(p => p.text || "").join("").trim();
+    let reply = taskActionReply || candidate?.content?.parts?.map(p => p.text || "").join("").trim();
+    // If Gemini completes successfully but provides no user-facing text, make one
+    // short text-only recovery call. This avoids repeating GitHub tools/actions.
+    if (!reply && !taskActionReply && result?.ok) {
+     try {
+      const recoveryController = new AbortController();
+      const recoveryTimer = setTimeout(() => recoveryController.abort(), 15000);
+      const recoveryBody = JSON.stringify({
+       system_instruction: { parts: [{ text: baseInstructions + memoryInstructions + taskInstructions + "\\n\\nRECOVERY MODE: Give the user a direct plain-text answer to their latest request. Do not call tools, propose or claim code changes, or claim external actions. If context is incomplete, say what you can answer safely." }] },
+       contents: conversation,
+       generationConfig: { temperature: 0.3, maxOutputTokens: 900 }
+      });
+      const recoveryResponse = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, {
+       method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+       body: recoveryBody, signal: recoveryController.signal
+      });
+      const recoveryRaw = await recoveryResponse.text();
+      let recoveryData = {};
+      try { recoveryData = JSON.parse(recoveryRaw); } catch {}
+      reply = recoveryResponse.ok ? recoveryData.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim() : "";
+      clearTimeout(recoveryTimer);
+     } catch (recoveryError) {
+      console.error("Gemini empty-response recovery failed:", recoveryError?.message || recoveryError);
+     }
+    }
     if (!reply) {
      const blockReason = data.promptFeedback?.blockReason;
      const finishReason = candidate?.finishReason;
