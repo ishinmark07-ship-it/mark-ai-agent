@@ -58,3 +58,23 @@ test("GitHub change approval rejects requests without the access key", async () 
   }), {});
   assert.equal(response.status, 401);
 });
+
+test("chat rejects an empty conversation before calling the AI provider", async () => {
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [] })
+  }), { OPENROUTER_API_KEY: "test-key" });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Please enter a message/);
+});
+
+test("chat rejects malformed JSON with a controlled error response", async () => {
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{not-json"
+  }), { OPENROUTER_API_KEY: "test-key" });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /Unable to process the request/);
+});
