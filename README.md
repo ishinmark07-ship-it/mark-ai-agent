@@ -6,7 +6,7 @@ A mobile-friendly AI assistant and project operator powered by OpenRouter and Cl
 
 1. Open the production Worker named `mark-ai-agent`.
 2. Connect this repository: `ishinmark07-ship-it/mark-ai-agent`.
-3. Use the repository root as the build directory. For the first V6 release and future deployments, use `npx wrangler d1 migrations apply mark-ai-memory --remote --config wrangler.jsonc && npx wrangler deploy --config wrangler.jsonc` as the deploy command. This applies pending production migrations before deploying.
+3. Use the repository root as the build directory. For the first V6 release and future deployments, use `npx wrangler d1 migrations apply mark-ai-memory --remote --config wrangler.jsonc --force && npx wrangler deploy --config wrangler.jsonc` as the deploy command. This applies pending production migrations before deploying.
 4. Confirm the production D1 binding `DB` points to the existing database `mark-ai-memory`. Do not point production at the staging database.
 5. Under **Settings → Variables and Secrets**, configure:
    - Secret `OPENROUTER_API_KEY`: an OpenRouter API key. The Worker currently requests `openrouter/free`; free-model availability and routing can vary.
