@@ -6,14 +6,14 @@ A mobile-friendly AI assistant and project operator powered by OpenRouter and Cl
 
 1. Open the production Worker named `mark-ai-agent`.
 2. Connect this repository: `ishinmark07-ship-it/mark-ai-agent`.
-3. Use the repository root as the build directory. For the first V6 release and future deployments, use `npx wrangler d1 migrations apply mark-ai-memory --remote --config wrangler.jsonc --force && npx wrangler deploy --config wrangler.jsonc` as the deploy command. This applies pending production migrations before deploying.
+3. Use the repository root as the build directory and deploy with `npx wrangler deploy --config wrangler.jsonc`. Do not make the migration command an automatic part of every deployment. Before the first V6 release, inspect pending migrations with `npx wrangler d1 migrations list mark-ai-memory --remote --config wrangler.jsonc`. If and only if a reviewed production migration is pending, apply it separately with `npx wrangler d1 migrations apply mark-ai-memory --remote --config wrangler.jsonc` and confirm the listed migration before proceeding. Wrangler creates a D1 backup after migration application. Then deploy the Worker.
 4. Confirm the production D1 binding `DB` points to the existing database `mark-ai-memory`. Do not point production at the staging database.
 5. Under **Settings → Variables and Secrets**, configure:
    - Secret `OPENROUTER_API_KEY`: an OpenRouter API key. The Worker currently requests `openrouter/free`; free-model availability and routing can vary.
    - Secret `MARK_MEMORY_TOKEN`: a private access key for task, memory, and code-change approval actions.
    - Secret `GITHUB_TOKEN`: a fine-grained GitHub token limited to the exact repositories MARK AI needs. Grant **Contents: Read and write** because approved proposals create a separate review branch and commit a file.
    - Variable `GITHUB_ALLOWED_REPOS`: comma-separated full repository names, for example `ishinmark07-ship-it/mark-ai-agent,ishinmark07-ship-it/zombie-survival-game`.
-6. Save the secrets and variables. Deploy only after the production configuration is ready.
+6. Save the secrets and variables. Before release, verify the secrets exist without displaying their values, check `/health`, then test a real chat and allowlisted GitHub listing on staging. Deploy production only after those tests pass. After deployment, immediately test `/health`, a real chat, task/memory access, and GitHub listing.
 
 Never put API keys or tokens in this repository, browser code, or chat messages. Configure secrets in Cloudflare Worker settings only. Never paste secret values into support chats.
 
@@ -37,6 +37,15 @@ MARK AI can:
 Change proposals are stored in D1, expire after 24 hours, and are checked against the original file SHA before applying. An approved change is committed to a separate `mark-ai/proposal-<id>` review branch. This approval flow does not change `main` and does not automatically deploy the proposed code. Review and test the branch before merging or deploying it.
 
 Keep the GitHub token restricted to only the repositories MARK AI needs. Do not grant broad organization access or unrelated permissions.
+
+## Release safety checklist
+
+- Confirm the production Worker name is `mark-ai-agent` and its D1 binding points to `mark-ai-memory`.
+- Confirm `wrangler.jsonc` explicitly uses `migrations_dir: "migrations"`; never use `wrangler.staging.jsonc` for production.
+- Inspect the remote production migration list before applying anything. The live schema already has `priority` and `depends_on`; do not run ad-hoc `ALTER TABLE` statements to add them again.
+- Verify production secrets are configured without copying their values into logs or chat.
+- Test real OpenRouter chat and GitHub list/read calls in staging before the production cutover.
+- Keep the previous production deployment available for rollback. If V6 fails its smoke tests, restore the previous Worker version and investigate before retrying.
 
 ## Validation and health check
 
