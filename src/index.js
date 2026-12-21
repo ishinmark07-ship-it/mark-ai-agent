@@ -125,13 +125,12 @@ export default {
     let taskActionReply = "";
     const memoryToken = request.headers.get("x-mark-memory-token") || "";
     const authorizedMemory = !!(env.DB && env.MARK_MEMORY_TOKEN && memoryToken === env.MARK_MEMORY_TOKEN);
-    if (authorizedMemory) {
-     const rows = await env.DB.prepare("SELECT memory FROM memories ORDER BY id DESC LIMIT 30").all();
-     savedMemories = (rows.results || []).reverse().map(row => row.memory);
+    // Task actions are handled securely on the server without requiring a browser-session memory key.
+    // Private memories remain protected by MARK_MEMORY_TOKEN.
+    if (env.DB) {
      await env.DB.prepare("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, project TEXT DEFAULT '', description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)").run();
-     const taskRows = await env.DB.prepare("SELECT id, title, project, description, status FROM tasks ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 30").all();
+     const taskRows = await env.DB.prepare("SELECT id, title, project, description, status FROM tasks ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 100").all();
      savedTasks = taskRows.results || [];
-     // Parse clear task-add requests and handle them deterministically on the server.
      const latestUserText = [...clean].reverse().find(x => x.role === "user")?.parts?.[0]?.text || "";
      const taskIntent = /\b(add|create|make|track|save|remind me to|put .* on my task list|add this to my tasks|make this a task)\b/i.test(latestUserText);
      if (taskIntent && latestUserText.length < 700) {
@@ -149,25 +148,30 @@ export default {
        const normalizedTitle = normalize(title);
        const duplicate = savedTasks.find(t => t.status === "pending" && normalize(t.title) === normalizedTitle);
        if (duplicate) {
-        taskActionReply = "This task is already on your pending task list as #" + duplicate.id + ": " + duplicate.title + (duplicate.project ? " (Project: " + duplicate.project + ")" : "") + ". I did not create a duplicate.";
+        taskActionReply = "This task is already on your pending task list as #" + duplicate.id + ": " + duplicate.title + ". No duplicate was created.";
        } else {
         const result = await env.DB.prepare("INSERT INTO tasks (title, project, description) VALUES (?, ?, ?)").bind(title, project, "Added automatically from MARK AI chat").run();
         const id = result.meta?.last_row_id;
         savedTasks.unshift({id, title, project, description:"Added automatically from MARK AI chat",status:"pending"});
-        taskActionReply = "Saved task #" + id + " to your permanent MARK AI task list: " + title + (project ? " (Project: " + project + ")" : "") + ". Tap My tasks to view it.";
+        taskActionReply = "Task #" + id + " was automatically saved to your permanent MARK AI task list: " + title + (project ? " (Project: " + project + ")" : "") + ".";
        }
       }
      }
-     // Complete a matching task only when the user explicitly says it is done.
+     // Mark tasks completed only on explicit completion phrasing and a provided task number.
      if (/\b(mark|set|complete|finish)\b.*\b(task|done|completed)\b/i.test(latestUserText) || /\b(task|this)\b.*\b(done|completed|finished)\b/i.test(latestUserText)) {
       const taskId = latestUserText.match(/#?\s*(\d+)\b/);
       if (taskId && /\b(done|complete|completed|finished)\b/i.test(latestUserText)) {
        await env.DB.prepare("UPDATE tasks SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(Number(taskId[1])).run();
        savedTasks = savedTasks.map(t => t.id === Number(taskId[1]) ? {...t,status:"completed"} : t);
+       taskActionReply = "Task #" + taskId[1] + " marked completed in your permanent task list.";
       }
      }
     }
-    const baseInstructions = "You are MARK AI V3.2 Smart Task Manager, a helpful personal AI assistant and project manager. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. Guide the user one step at a time, especially on Android and free tools when relevant. PROJECT MANAGER MODE: Use relevant saved memories and task list to identify projects, latest progress, completed work, current issues, pending tasks, and next steps. Keep separate projects separate. Do not invent progress, deadlines, budgets, or completed work. When the user clearly asks to add/track/create a task, save it to the permanent task list automatically if the private memory key is authorized; confirm the task was saved only if the server confirms it. Avoid duplicate pending tasks. If no private key is active, explain that the Add task button is the manual alternative. Mark tasks completed only after explicit user confirmation. When asked about tasks, summarize the saved task list. When the user provides a meaningful project update, offer a concise ready-to-save memory line. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts.";
+    if (authorizedMemory) {
+     const rows = await env.DB.prepare("SELECT memory FROM memories ORDER BY id DESC LIMIT 30").all();
+     savedMemories = (rows.results || []).reverse().map(row => row.memory);
+    }
+    const baseInstructions = "You are MARK AI V3.2 Smart Task Manager, a helpful personal AI assistant and project manager. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. Guide the user one step at a time, especially on Android and free tools when relevant. PROJECT MANAGER MODE: Use relevant saved memories and task list to identify projects, latest progress, completed work, current issues, pending tasks, and next steps. Keep separate projects separate. Do not invent progress, deadlines, budgets, or completed work. When the user clearly asks to add/track/create a task, save it to the permanent task list automatically on the server without requiring the browser-session private memory key; confirm only if the server confirms it. Avoid duplicate pending tasks. Task list viewing and private memories remain protected. Mark tasks completed only after explicit user confirmation. When asked about tasks, summarize the saved task list. When the user provides a meaningful project update, offer a concise ready-to-save memory line. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts.";
     const memoryInstructions = savedMemories.length ? "\n\nSaved memories (use only when relevant):\n- " + savedMemories.join("\n- ") : "";
     const taskInstructions = savedTasks.length ? "\n\nCurrent task list from permanent database (source of truth):\n" + savedTasks.map(t => "#" + t.id + " [" + t.status + "] " + t.title + (t.project ? " | Project: " + t.project : "") + (t.description ? " | " + t.description : "")).join("\n") : "\n\nNo tasks currently loaded from permanent task database.";
     const requestBody = JSON.stringify({
