@@ -1,7 +1,163 @@
-    const taskActionInstructions = taskActionResult ? "\\n\\nVerified task action result from server/database: " + taskActionResult : "";
+const MODEL = "gemini-3.8-flash";
+
+const PAGE = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="theme-color" content="#101827">
+<title>MARK AI Assistant</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#0b1220;color:#edf2f7;font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100dvh;display:flex;justify-content:center}.app{width:100%;max-width:760px;min-height:100dvh;display:flex;flex-direction:column;background:#101827}.top{padding:14px 12px;border-bottom:1px solid #273449;display:flex;align-items:center;gap:10px;flex-wrap:wrap;position:relative;z-index:10}
+.top button{position:relative;z-index:11;flex:1 1 auto;min-width:0;min-height:44px;cursor:pointer;touch-action:manipulation;pointer-events:auto}
+.top>div:nth-child(2){flex:1 1 100%}
+@media(min-width:520px){.top>div:nth-child(2){flex:1}.top button{flex:0 0 auto}}.logo{width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#4f8cff,#8b5cf6);display:grid;place-items:center;font-weight:800}.top h1{font-size:18px;margin:0}.status{font-size:12px;color:#8fd6a8;margin-top:3px}.chat{flex:1;padding:18px 14px;overflow:auto;display:flex;flex-direction:column;gap:12px}.msg{max-width:88%;padding:12px 14px;border-radius:16px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}.bot{align-self:flex-start;background:#1e293b;border:1px solid #334155}.user{align-self:flex-end;background:#2457a7}.composer{padding:12px;display:flex;gap:8px;border-top:1px solid #273449;background:#101827;position:sticky;bottom:0}.composer textarea{flex:1;resize:none;min-height:48px;max-height:130px;border:1px solid #3a4a61;border-radius:14px;background:#172235;color:#fff;padding:12px;font:inherit;outline:none}.composer button{border:0;border-radius:14px;background:#4f8cff;color:white;font-weight:700;padding:0 18px}.composer button:disabled{opacity:.5}.hint{text-align:center;color:#8290a5;font-size:11px;padding:0 12px 10px}
+</style>
+</head>
+<body><main class="app"><header class="top"><div class="logo">M</div><div style="flex:1"><h1>MARK AI</h1><div class="status">● Personal assistant is online</div></div><button id="tasks" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">My tasks</button><button id="addTask" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Add task</button><button id="memories" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">My memories</button><button id="memoryKey" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Memory key</button><button id="clear" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Clear chat</button></header><section class="chat" id="chat"><div class="msg bot">Hi! I'm MARK AI. Ask me anything or tell me what you want to work on. I can help in English, Filipino, or Taglish.</div></section><form class="composer" id="form"><textarea id="input" rows="1" placeholder="Message MARK AI..." autocomplete="off"></textarea><button id="send" type="submit">Send</button></form><div class="hint">MARK AI • Keep your private keys and passwords to yourself.</div></main>
+<script>
+const chat=document.getElementById('chat'),form=document.getElementById('form'),input=document.getElementById('input'),send=document.getElementById('send'),clear=document.getElementById('clear'),memoryKeyButton=document.getElementById('memoryKey'),memoriesButton=document.getElementById('memories');
+const MEMORY_TOKEN_KEY='mark_ai_memory_access_v1';
+const tasksButton=document.getElementById('tasks'),addTaskButton=document.getElementById('addTask');
+async function taskRequest(path,options={}){if(!memoryToken)throw new Error('Tap Memory key first and enter your private access key.');const headers={'Content-Type':'application/json','x-mark-memory-token':memoryToken,...(options.headers||{})};const response=await fetch(path,{...options,headers,cache:'no-store'});const data=await response.json();if(!response.ok)throw new Error(data.error||'Task request failed.');return data;}
+tasksButton.addEventListener('click',async()=>{const el=bubble('Loading your tasks…','bot');try{const data=await taskRequest('/api/tasks');el.textContent=data.tasks?.length?'YOUR TASKS\\n\\n'+data.tasks.map(t=>'#'+t.id+' ['+t.status.toUpperCase()+'] '+t.title+(t.project?'\\nProject: '+t.project:'')+(t.description?'\\nDetails: '+t.description:'')).join('\\n\\n')+'\\n\\nTo complete a task, tap Add task and enter COMPLETE followed by its task number.':'No tasks yet. Tap Add task to create your first task.';}catch(e){el.textContent='MARK AI error: '+e.message;}});
+addTaskButton.addEventListener('click',async()=>{if(!memoryToken){bubble('Tap Memory key first and enter your private access key.','bot');return;}const title=prompt('Enter task title. To complete a task, type COMPLETE followed by its task number (example: COMPLETE 3).');if(!title||!title.trim())return;try{const done=title.trim().match(/^complete\\s+(\\d+)$/i);if(done){await taskRequest('/api/tasks',{method:'PATCH',body:JSON.stringify({id:Number(done[1]),status:'completed'})});bubble('Task #'+done[1]+' marked completed.','bot');}else{const project=prompt('Which project does this task belong to? (Optional)')||'';const description=prompt('Add task details (optional).')||'';await taskRequest('/api/tasks',{method:'POST',body:JSON.stringify({title:title.trim(),project:project.trim(),description:description.trim()})});bubble('Task saved permanently in MARK AI. Tap My tasks to view it.','bot');}}catch(e){bubble('MARK AI error: '+e.message,'bot');}});
+
+let memoryToken=sessionStorage.getItem(MEMORY_TOKEN_KEY)||'';
+memoriesButton.addEventListener('click',async()=>{if(!memoryToken){bubble('Tap Memory key first and enter your private access key to view saved memories.','bot');return;}const el=bubble('Loading your saved memories…','bot');try{const r=await fetch('/api/memory',{headers:{'x-mark-memory-token':memoryToken},cache:'no-store'});const d=await r.json();if(!r.ok)throw new Error(d.error||'Could not load memories.');el.textContent=d.memories?.length?'Your saved memories:\\n\\n'+d.memories.map((m,i)=>(i+1)+'. '+m.memory+' ('+m.created_at+')').join('\\n'):'You have no saved memories yet.';}catch(e){el.textContent='MARK AI error: '+e.message;}});\nmemoryKeyButton.addEventListener('click',()=>{const entered=prompt('Enter your private MARK AI memory access key. Do not share it with anyone. Leave blank to remove it from this browser tab.');if(entered===null)return;memoryToken=entered.trim();if(memoryToken)sessionStorage.setItem(MEMORY_TOKEN_KEY,memoryToken);else sessionStorage.removeItem(MEMORY_TOKEN_KEY);bubble(memoryToken?'Private memory key set for this browser tab.':'Memory key cleared from this browser tab.','bot');});
+const STORAGE_KEY='mark_ai_chat_history_v1';
+let history=[];
+try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');if(Array.isArray(saved))history=saved.filter(x=>(x.role==='user'||x.role==='model')&&typeof x.text==='string').slice(-16).map(x=>({role:x.role,parts:[{text:x.text}]}));}catch{history=[];}
+function saveHistory(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(history.slice(-16).map(x=>({role:x.role,text:String(x.parts?.[0]?.text||'')}))));}catch{}}
+function bubble(text,who){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;chat.appendChild(el);chat.scrollTop=chat.scrollHeight;return el}
+if(history.length){chat.innerHTML='';for(const item of history)bubble(item.parts[0].text,item.role==='user'?'user':'bot');}else{saveHistory();}
+clear.addEventListener('click',()=>{history=[];try{localStorage.removeItem(STORAGE_KEY);}catch{}chat.innerHTML='';bubble("Chat history cleared. Hi! I'm MARK AI. What would you like help with?",'bot');});
+async function submitMessage(){const message=input.value.trim();if(!message||send.disabled)return;input.value='';bubble(message,'user');history.push({role:'user',parts:[{text:message}]});saveHistory();send.disabled=true;const waiting=bubble('Connecting to MARK AI…','bot');const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),90000);try{
+const rememberMatch=message.match(/^remember(?:\\s+(this|that|project|goal|preference|task))?\\s*:\\s*(.+)$/i);
+if(rememberMatch){if(!memoryToken)throw new Error('To save permanent memory, tap Memory key and enter your private access key first.');const saveResponse=await fetch('/api/memory',{method:'POST',headers:{'Content-Type':'application/json','x-mark-memory-token':memoryToken},body:JSON.stringify({memory:(rememberMatch[1]&& !['this','that'].includes(rememberMatch[1].toLowerCase())?'['+rememberMatch[1].toUpperCase()+'] ':'')+rememberMatch[2].trim()}),signal:controller.signal});const saveData=await saveResponse.json();if(!saveResponse.ok)throw new Error(saveData.error||'Could not save memory.');const savedReply='Saved to MARK AI permanent memory. You can view it with the My memories button. I can use it in future chats when you enter your memory key.';waiting.textContent=savedReply;history.push({role:'model',parts:[{text:savedReply}]});history=history.slice(-16);saveHistory();return;}
+const headers={'Content-Type':'application/json'};if(memoryToken)headers['x-mark-memory-token']=memoryToken;const response=await fetch('/api/chat',{method:'POST',headers,body:JSON.stringify({contents:history.slice(-16)}),signal:controller.signal,cache:'no-store'});const raw=await response.text();let data={};try{data=JSON.parse(raw)}catch{throw new Error('Server returned an unreadable response (HTTP '+response.status+'). Check Cloudflare deployment.')}if(!response.ok)throw new Error((data.error||'Request failed')+' (HTTP '+response.status+')');const answer=data.reply||'The AI returned an empty response.';waiting.textContent=answer;history.push({role:'model',parts:[{text:answer}]});history=history.slice(-16);saveHistory();}catch(err){waiting.textContent=err.name==='AbortError'?'Gemini took too long to respond. Please try again in a moment.':'MARK AI error: '+err.message;}finally{clearTimeout(timer);send.disabled=false;input.focus();chat.scrollTop=chat.scrollHeight;}}
+form.addEventListener('submit',e=>{e.preventDefault();submitMessage()});input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submitMessage()}});
+</script></body></html>`;
+
+export default {
+ async fetch(request, env) {
+  const url = new URL(request.url);
+  if (request.method === "GET" && url.pathname === "/health") {
+   return Response.json({ status: "online", agent: "MARK AI" });
+  }
+  if (request.method === "GET" && url.pathname === "/") {
+   return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+  }
+  if (url.pathname === "/api/tasks") {
+   const suppliedToken = request.headers.get("x-mark-memory-token") || "";
+   if (!env.MARK_MEMORY_TOKEN || suppliedToken !== env.MARK_MEMORY_TOKEN) {
+    return Response.json({ error: "Task access denied. Set your private memory key in the website." }, { status: 401 });
+   }
+   if (!env.DB) return Response.json({ error: "D1 database binding DB is missing. Check Worker settings." }, { status: 500 });
+   try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, project TEXT DEFAULT '', description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)").run();
+    if (request.method === "GET") {
+     const rows = await env.DB.prepare("SELECT id, title, project, description, status, created_at, updated_at FROM tasks ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 100").all();
+     return Response.json({ tasks: rows.results || [] });
+    }
+    if (request.method === "POST") {
+     const body = await request.json();
+     const title = String(body.title || "").trim().slice(0, 200);
+     const project = String(body.project || "").trim().slice(0, 200);
+     const description = String(body.description || "").trim().slice(0, 1000);
+     if (!title) return Response.json({ error: "Task title is required." }, { status: 400 });
+     const result = await env.DB.prepare("INSERT INTO tasks (title, project, description) VALUES (?, ?, ?)").bind(title, project, description).run();
+     return Response.json({ saved: true, id: result.meta?.last_row_id });
+    }
+    if (request.method === "PATCH") {
+     const body = await request.json();
+     const id = Number(body.id);
+     const status = String(body.status || "");
+     if (!Number.isInteger(id) || id < 1 || !["pending", "completed"].includes(status)) return Response.json({ error: "Provide a valid task ID and status." }, { status: 400 });
+     const result = await env.DB.prepare("UPDATE tasks SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(status, id).run();
+     if (!result.meta?.changes) return Response.json({ error: "Task not found." }, { status: 404 });
+     return Response.json({ updated: true, id, status });
+    }
+    return new Response("Method not allowed", { status: 405 });
+   } catch (error) {
+    return Response.json({ error: "Task database error: " + (error?.message || "database error") }, { status: 500 });
+   }
+  }
+  if (url.pathname === "/api/memory") {
+   const suppliedToken = request.headers.get("x-mark-memory-token") || "";
+   if (!env.MARK_MEMORY_TOKEN || suppliedToken !== env.MARK_MEMORY_TOKEN) {
+    return Response.json({ error: "Memory access denied. Set your private memory key in the website." }, { status: 401 });
+   }
+   if (!env.DB) return Response.json({ error: "D1 database binding DB is missing. Check Worker settings." }, { status: 500 });
+   if (request.method === "GET") {
+    try {
+     const rows = await env.DB.prepare("SELECT id, memory, created_at FROM memories ORDER BY id DESC LIMIT 50").all();
+     return Response.json({ memories: rows.results || [] });
+    } catch (error) {
+     return Response.json({ error: "Could not load memories: " + (error?.message || "database error") }, { status: 500 });
+    }
+   }
+   if (request.method === "POST") {
+    try {
+     const body = await request.json();
+     const memory = String(body.memory || "").trim().slice(0, 1000);
+     if (!memory) return Response.json({ error: "Please provide a memory to save." }, { status: 400 });
+     await env.DB.prepare("INSERT INTO memories (memory) VALUES (?)").bind(memory).run();
+     return Response.json({ saved: true });
+    } catch (error) {
+     return Response.json({ error: "Could not save memory: " + (error?.message || "database error") }, { status: 500 });
+    }
+   }
+   return new Response("Method not allowed", { status: 405 });
+  }
+  if (request.method === "POST" && url.pathname === "/api/chat") {
+   if (!env.GEMINI_API_KEY) return Response.json({ error: "Server setup incomplete: GEMINI_API_KEY secret is missing." }, { status: 500 });
+   try {
+    const body = await request.json();
+    const contents = Array.isArray(body.contents) ? body.contents.slice(-16) : [];
+    if (!contents.length) return Response.json({ error: "Please enter a message." }, { status: 400 });
+    const clean = contents.map(item => ({
+     role: item.role === "model" ? "model" : "user",
+     parts: [{ text: String(item.parts?.[0]?.text || "").slice(0, 8000) }]
+    })).filter(item => item.parts[0].text);
+    let savedMemories = [];
+    let savedTasks = [];
+    const memoryToken = request.headers.get("x-mark-memory-token") || "";
+    const authorizedMemory = !!(env.DB && env.MARK_MEMORY_TOKEN && memoryToken === env.MARK_MEMORY_TOKEN);
+    if (authorizedMemory) {
+     const rows = await env.DB.prepare("SELECT memory FROM memories ORDER BY id DESC LIMIT 30").all();
+     savedMemories = (rows.results || []).reverse().map(row => row.memory);
+     await env.DB.prepare("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, project TEXT DEFAULT '', description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)").run();
+     const taskRows = await env.DB.prepare("SELECT id, title, project, description, status FROM tasks ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 30").all();
+     savedTasks = taskRows.results || [];
+     // Auto-create a task only when the user clearly asks MARK AI to track/add one.
+     const latestUserText = [...clean].reverse().find(x => x.role === "user")?.parts?.[0]?.text || "";
+     const taskIntent = /\b(add|create|make|track|save|remind me to|put .* on my task list|add this to my tasks|make this a task)\b/i.test(latestUserText);
+     if (taskIntent && latestUserText.length < 700) {
+      const title = latestUserText.replace(/^(please\s+)?(add|create|make|track|save)\s+(a\s+)?(task|to-?do)[:\s-]*/i, "").trim().slice(0, 200);
+      if (title && !/^(task|to-?do)$/i.test(title)) {
+       const duplicate = await env.DB.prepare("SELECT id FROM tasks WHERE status = 'pending' AND lower(title) = lower(?) LIMIT 1").bind(title).first();
+       if (!duplicate) {
+        const projectMatch = latestUserText.match(/\bproject\s*:\s*([^|.\n]+)/i);
+        await env.DB.prepare("INSERT INTO tasks (title, project, description) VALUES (?, ?, ?)").bind(title, projectMatch ? projectMatch[1].trim().slice(0,200) : "", "Added automatically from MARK AI chat").run();
+        savedTasks.unshift({title, project: projectMatch ? projectMatch[1].trim() : "", description:"Added automatically from MARK AI chat",status:"pending"});
+       }
+      }
+     }
+     // Complete a matching task only when the user explicitly says it is done.
+     if (/\b(mark|set|complete|finish)\b.*\b(task|done|completed)\b/i.test(latestUserText) || /\b(task|this)\b.*\b(done|completed|finished)\b/i.test(latestUserText)) {
+      const taskId = latestUserText.match(/#?\s*(\d+)\b/);
+      if (taskId && /\b(done|complete|completed|finished)\b/i.test(latestUserText)) {
+       await env.DB.prepare("UPDATE tasks SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(Number(taskId[1])).run();
+       savedTasks = savedTasks.map(t => t.id === Number(taskId[1]) ? {...t,status:"completed"} : t);
+      }
+     }
+    }
+    const baseInstructions = "You are MARK AI V3.2 Smart Task Manager, a helpful personal AI assistant and project manager. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. Guide the user one step at a time, especially on Android and free tools when relevant. PROJECT MANAGER MODE: Use relevant saved memories and task list to identify projects, latest progress, completed work, current issues, pending tasks, and next steps. Keep separate projects separate. Do not invent progress, deadlines, budgets, or completed work. When the user clearly asks to add/track/create a task, save it to the permanent task list automatically if the private memory key is authorized; confirm the task was saved only if the server confirms it. Avoid duplicate pending tasks. If no private key is active, explain that the Add task button is the manual alternative. Mark tasks completed only after explicit user confirmation. When asked about tasks, summarize the saved task list. When the user provides a meaningful project update, offer a concise ready-to-save memory line. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts.";
+    const memoryInstructions = savedMemories.length ? "\n\nSaved memories (use only when relevant):\n- " + savedMemories.join("\n- ") : "";
     const taskInstructions = savedTasks.length ? "\n\nCurrent task list from permanent database (source of truth):\n" + savedTasks.map(t => "#" + t.id + " [" + t.status + "] " + t.title + (t.project ? " | Project: " + t.project : "") + (t.description ? " | " + t.description : "")).join("\n") : "\n\nNo tasks currently loaded from permanent task database.";
     const requestBody = JSON.stringify({
-     system_instruction: { parts: [{ text: baseInstructions + memoryInstructions + taskInstructions + taskActionInstructions }] },
+     system_instruction: { parts: [{ text: baseInstructions + memoryInstructions + taskInstructions }] },
      contents: clean,
      generationConfig: { temperature: 0.6, maxOutputTokens: 512 }
     });
