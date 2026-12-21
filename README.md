@@ -24,7 +24,7 @@ Never put API keys or tokens in this repository, browser code, or chat messages.
 - Wrangler config: `wrangler.staging.jsonc`
 - Deploy command: `npx wrangler deploy --config wrangler.staging.jsonc`
 
-Keep staging and production secrets and D1 databases separate. The SQL file under `migrations/staging/` is explicitly staging-only; do not apply it to the production database. Production uses only the separate `migrations/` directory. Its V6 migration adds `priority` and `depends_on` to existing tasks without deleting task records. The existing production D1 database must remain attached to the production Worker.
+Keep staging and production secrets and D1 databases separate. The SQL file under `migrations/staging/` is explicitly staging-only; do not apply it to the production database. Production uses only the separate `migrations/` directory. The production D1 schema was inspected before release: `tasks.priority` and `tasks.depends_on` already exist. The production migration is therefore idempotent for the existing database: it creates the full task table only if absent and does not attempt to add duplicate columns or modify existing task rows. Keep the existing production D1 database attached to the production Worker.
 
 ## GitHub project access and safe changes
 
