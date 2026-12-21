@@ -296,10 +296,10 @@ export default {
      catch { return { error: "Could not decode this file as UTF-8 text." }; }
      if (name === "read_project_file" && (args.start_line || args.end_line)) {
       const lines = content.split("\n"), start = Math.max(1, Number(args.start_line) || 1), end = Math.min(lines.length, Number(args.end_line) || Math.min(lines.length,start+250));
-      if (end < start || end-start > 400) return { error: "Choose a valid line range of no more than 400 lines." };
+      if (end < start || end-start >= 400) return { error: "Choose a valid line range of no more than 400 lines." };
       content = lines.slice(start-1,end).map((line,index)=>String(start+index).padStart(5," ")+": "+line).join("\n");
      }
-     if (content.length > 18000) content = content.slice(0,18000) + "\\n[File truncated at 18,000 characters. Use start_line and end_line for a focused section.]";
+     if (content.length > 18000) content = content.slice(0,18000) + "\n[File truncated at 18,000 characters. Use start_line and end_line for a focused section.]";
      return { repository, path:payload.path, sha:payload.sha, content };
     }
     const conversation = [...clean];
