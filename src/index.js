@@ -133,17 +133,17 @@ export default {
      savedTasks = taskRows.results || [];
      // Parse clear task-add requests and handle them deterministically on the server.
      const latestUserText = [...clean].reverse().find(x => x.role === "user")?.parts?.[0]?.text || "";
-     const taskIntent = /\\b(add|create|make|track|save|remind me to|put .* on my task list|add this to my tasks|make this a task)\\b/i.test(latestUserText);
+     const taskIntent = /\b(add|create|make|track|save|remind me to|put .* on my task list|add this to my tasks|make this a task)\b/i.test(latestUserText);
      if (taskIntent && latestUserText.length < 700) {
       let title = latestUserText
-       .replace(/^(please\\s+)?(mark ai[,\\s]*)?(can you\\s+)?(add|create|make|track|save)\\s+(this\\s+)?(a\\s+)?(task|to-?do)?[:\\s-]*/i, "")
-       .replace(/\\b(for|under)\\s+(the\\s+)?project\\s*[:\\s]*/i, " | Project: ")
-       .replace(/\\bto (my )?(task list|tasks)\\b/i, "")
+       .replace(/^(please\s+)?(mark ai[,\s]*)?(can you\s+)?(add|create|make|track|save)\s+(this\s+)?(a\s+)?(task|to-?do)?[:\s-]*/i, "")
+       .replace(/\b(for|under)\s+(the\s+)?project\s*[:\s]*/i, " | Project: ")
+       .replace(/\bto (my )?(task list|tasks)\b/i, "")
        .trim();
-      const projectMatch = title.match(/\\bproject\\s*:\\s*([^|.\\n]+)/i);
+      const projectMatch = title.match(/\bproject\s*:\s*([^|.\n]+)/i);
       const project = projectMatch ? projectMatch[1].trim().slice(0,200) : "";
-      if (projectMatch) title = title.replace(projectMatch[0], "").replace(/[|,;\\s]+$/, "").trim();
-      title = title.replace(/^[:\\s-]+|[.\\s]+$/g, "").slice(0,200);
+      if (projectMatch) title = title.replace(projectMatch[0], "").replace(/[|,;\s]+$/, "").trim();
+      title = title.replace(/^[:\s-]+|[.\s]+$/g, "").slice(0,200);
       if (title && !/^(task|to-?do)$/i.test(title)) {
        const normalize = value => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
        const normalizedTitle = normalize(title);
