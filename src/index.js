@@ -8,31 +8,32 @@ const PAGE = `<!doctype html>
 <meta name="theme-color" content="#101827">
 <title>MARK AI Assistant</title>
 <style>
-:root{color-scheme:dark;--bg:#0b1220;--panel:#101827;--card:#26364d;--line:#40516a;--text:#edf2f7;--muted:#91a0b5;--accent:#4f8cff}
+:root{color-scheme:dark;--bg:#0b1220;--panel:#101827;--text:#edf2f7;--muted:#91a0b5}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100dvh;display:flex;justify-content:center}
 .app{width:100%;max-width:760px;min-height:100dvh;display:flex;flex-direction:column;background:var(--panel)}
-.top{padding:12px;display:grid;grid-template-columns:42px minmax(0,1fr);gap:9px 10px;align-items:center;border-bottom:1px solid #273449;background:linear-gradient(180deg,#121d30,var(--panel));position:relative;z-index:10}
-.logo{width:42px;height:42px;border-radius:13px;background:linear-gradient(135deg,#4f8cff,#8b5cf6);display:grid;place-items:center;font-weight:800;font-size:17px}
-.top>div:nth-child(2){grid-column:2;min-width:0}
-.top h1{font-size:18px;line-height:1.2;letter-spacing:.03em;margin:0;font-weight:750}
-.status{font-size:11px;color:#8fd6a8;margin-top:3px}
-.top button{grid-column:span 1;min-width:0;min-height:38px;cursor:pointer;touch-action:manipulation;pointer-events:auto;background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:7px 5px;font:600 12px/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;white-space:normal;overflow-wrap:anywhere}
+.top{padding:14px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;align-items:center;border-bottom:1px solid #273449;background:linear-gradient(180deg,#121d30,var(--panel));position:relative;z-index:10}
+.logo{grid-column:1;width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#4f8cff,#8b5cf6);display:grid;place-items:center;font-weight:800;font-size:18px}
+.top>div:nth-child(2){grid-column:2/4;min-width:0}
+.top h1{font-size:20px;line-height:1.2;letter-spacing:.03em;margin:0;font-weight:750}
+.status{font-size:12px;color:#8fd6a8;margin-top:4px}
+.top button{grid-column:span 1;min-width:0;min-height:44px;cursor:pointer;touch-action:manipulation;pointer-events:auto;background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:12px;padding:9px 8px;font:600 13px/1.25 system-ui,-apple-system,"Segoe UI",sans-serif;white-space:normal;overflow-wrap:anywhere;transition:background .15s,border-color .15s}
 .top button:hover{background:#314563;border-color:#5c7ba8}
-.top button:last-child{grid-column:1/-1;min-height:40px;font-size:13px}
+.top button:last-child{grid-column:1/-1;min-height:46px;font-size:14px}
 .top button:focus-visible,.composer button:focus-visible,.composer textarea:focus-visible{outline:2px solid #8bb8ff;outline-offset:2px}
-.chat{flex:1;padding:18px 14px;overflow:auto;display:flex;flex-direction:column;gap:12px}
-.msg{max-width:92%;padding:13px 15px;border-radius:17px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;font-style:normal}
+.chat{flex:1;padding:20px 16px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.msg{max-width:92%;padding:14px 16px;border-radius:18px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px;font-style:normal}
 .bot{align-self:flex-start;background:#1e293b;border:1px solid #334155}
 .user{align-self:flex-end;background:#2457a7;border:1px solid #3972c8}
-.composer{padding:11px 12px;display:flex;gap:8px;border-top:1px solid #273449;background:#101827;position:sticky;bottom:0}
-.composer textarea{flex:1;resize:none;min-width:0;min-height:48px;max-height:130px;border:1px solid #3a4a61;border-radius:14px;background:#172235;color:#fff;padding:12px;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;outline:none}
+.composer{padding:12px 14px;display:flex;gap:10px;border-top:1px solid #273449;background:#101827;position:sticky;bottom:0}
+.composer textarea{flex:1;resize:none;min-width:0;min-height:50px;max-height:130px;border:1px solid #3a4a61;border-radius:15px;background:#172235;color:#fff;padding:13px;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;outline:none}
 .composer textarea::placeholder{color:#8290a5}
-.composer button{min-width:70px;border:0;border-radius:14px;background:#4f8cff;color:white;font:700 14px system-ui,-apple-system,"Segoe UI",sans-serif;padding:0 14px;cursor:pointer;touch-action:manipulation}
+.composer button{min-width:76px;border:0;border-radius:15px;background:#4f8cff;color:white;font:700 15px system-ui,-apple-system,"Segoe UI",sans-serif;padding:0 18px;cursor:pointer;touch-action:manipulation}
 .composer button:disabled{opacity:.5}
-.hint{text-align:center;color:#8290a5;font-size:10px;padding:0 10px 9px}
-@media(min-width:520px){.top{padding:14px;gap:9px}.top button{font-size:13px;padding:8px 7px}}
-@media(max-width:360px){.top{padding:10px;gap:6px;grid-template-columns:38px minmax(0,1fr)}.logo{width:38px;height:38px}.top button{font-size:11px;padding:6px 3px;min-height:36px}.status{font-size:10px}.composer{padding:9px}.composer button{min-width:62px;padding:0 10px}}
+.hint{text-align:center;color:#8290a5;font-size:11px;padding:0 12px 10px}
+@media(min-width:520px){.top{grid-template-columns:repeat(4,minmax(0,1fr));padding:16px;gap:11px}.logo{grid-column:1}.top>div:nth-child(2){grid-column:2/5}.top button{font-size:14px;padding:10px}.top button:last-child{grid-column:1/-1}}
+@media(min-width:700px){.top{grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.top button{font-size:14px}}
+@media(max-width:360px){.top{padding:11px;gap:8px}.top button{font-size:12px;padding:7px 5px;min-height:40px}.logo{width:42px;height:42px}.top h1{font-size:18px}.status{font-size:11px}.composer{padding:10px}.composer button{min-width:66px;padding:0 12px}}
 </style>
 </head>
 <body><main class="app"><header class="top"><div class="logo">M</div><div style="flex:1"><h1>MARK AI</h1><div class="status">● Personal assistant is online</div></div><button id="tasks" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">My tasks</button><button id="dashboard" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Project dashboard</button><button id="dailyReport" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Daily report</button><button id="organize" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Organize projects</button><button id="cleanup" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Clean up tasks</button><button id="videoStudio" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Video studio</button><button id="floorplanStudio" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Floor plan studio</button><button id="exportChat" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Export work</button><button id="addTask" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Add task</button><button id="memories" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">My memories</button><button id="memoryKey" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Memory key</button><button id="clear" type="button" style="background:#26364d;color:#dbeafe;border:1px solid #40516a;border-radius:10px;padding:9px 11px;font-weight:600">Clear chat</button></header><section class="chat" id="chat"><div class="msg bot">Hi! I'm MARK AI. Ask me anything or tell me what you want to work on. I can help in English, Filipino, or Taglish.</div></section><form class="composer" id="form"><textarea id="input" rows="1" placeholder="Message MARK AI..." autocomplete="off"></textarea><button id="send" type="submit">Send</button></form><div class="hint">MARK AI • Keep your private keys and passwords to yourself.</div></main>
