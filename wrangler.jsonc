@@ -3,12 +3,12 @@
   "name": "mark-ai-agent",
   "main": "src/index.js",
   "compatibility_date": "2026-12-20",
-  "migrations_dir": "migrations",
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "mark-ai-memory",
-      "database_id": "20465505-5179-44ca-89db-b84abe530a10"
+      "database_id": "20465505-5179-44ca-89db-b84abe530a10",
+      "migrations_dir": "migrations"
     }
   ]
 }
