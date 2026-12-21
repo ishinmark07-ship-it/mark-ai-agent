@@ -139,6 +139,18 @@ export default {
      const hasStatus = Object.prototype.hasOwnProperty.call(body, "status");
      if (!Number.isInteger(id) || id < 1 || (!hasProject && !hasTitle && !hasStatus && !hasDueDate && !hasPriority && !hasDependsOn)) return Response.json({ error: "Provide a valid task ID and at least one field to update." }, { status: 400 });
      if (hasStatus && !["pending", "in_progress", "blocked", "completed"].includes(status)) return Response.json({ error: "Invalid task status." }, { status: 400 });
+     if (hasStatus && status === "completed") {
+      const task = await env.DB.prepare("SELECT id, depends_on FROM tasks WHERE id = ?").bind(id).first();
+      if (task && String(task.depends_on || "").trim()) {
+       const dependencyIds = [...new Set(String(task.depends_on).split(",").map(x => Number(x.trim())).filter(x => Number.isInteger(x) && x > 0))];
+       const unfinished = [];
+       for (const dependencyId of dependencyIds) {
+        const dependency = await env.DB.prepare("SELECT id, status FROM tasks WHERE id = ?").bind(dependencyId).first();
+        if (dependency && dependency.status !== "completed") unfinished.push(dependencyId);
+       }
+       if (unfinished.length) return Response.json({ error: "Cannot complete Task #" + id + " yet. Finish its dependencies first: " + unfinished.map(x => "Task #" + x).join(", ") + "." , blocked_by: unfinished }, { status: 409 });
+      }
+     }
      if (hasPriority && !["critical","high","medium","low"].includes(priority)) return Response.json({ error: "Priority must be critical, high, medium, or low." }, { status: 400 });
      if (hasDependsOn) {
       const dependencyParts = dependsOn ? dependsOn.split(",").map(x => x.trim()) : [];
