@@ -50,7 +50,7 @@ export default {
    return Response.json({ status: "online", agent: "MARK AI" });
   }
   if (request.method === "GET" && url.pathname === "/") {
-   return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" } });
+   return new Response(PAGE, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "content-security-policy-report-only": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none';" } });
   }
   if (url.pathname === "/api/tasks") {
    const suppliedToken = request.headers.get("x-mark-memory-token") || "";
@@ -349,8 +349,18 @@ export default {
      const providerMessage = data.error?.message || raw.slice(0,500) || "Gemini request failed without details.";
      return Response.json({ error: "Gemini models are temporarily unavailable. Please try again shortly. Details: HTTP " + result.status + ": " + providerMessage }, { status: result.status === 429 ? 429 : 502 });
     }
-    const reply = taskActionReply || data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
-    if (!reply) return Response.json({ error: "The AI returned an empty response. Please try again." }, { status: 502 });
+    const candidate = data.candidates?.[0];
+    const reply = taskActionReply || candidate?.content?.parts?.map(p => p.text || "").join("").trim();
+    if (!reply) {
+     const blockReason = data.promptFeedback?.blockReason;
+     const finishReason = candidate?.finishReason;
+     const hadToolCalls = (candidate?.content?.parts || []).some(part => part.functionCall?.name);
+     let detail = "Gemini returned no text";
+     if (blockReason) detail += " (prompt blocked: " + blockReason + ")";
+     else if (finishReason) detail += " (finish reason: " + finishReason + ")";
+     else if (hadToolCalls) detail += " after a tool call; the tool-use cycle may have reached its limit";
+     return Response.json({ error: "MARK AI could not produce a final answer. " + detail + ". Please retry with a shorter request; if this repeats, check Gemini response diagnostics." }, { status: 502 });
+    }
     return Response.json({ reply });
    } catch (error) {
     return Response.json({ error: "Unable to process the request. " + (error?.message || "") }, { status: 400 });
