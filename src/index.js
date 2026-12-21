@@ -184,7 +184,7 @@ export default {
      const taskRows = await env.DB.prepare("SELECT id, title, project, description, status FROM tasks ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'pending' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END, id DESC LIMIT 100").all();
      savedTasks = taskRows.results || [];
      const latestUserText = [...clean].reverse().find(x => x.role === "user")?.parts?.[0]?.text || "";
-     const taskIntent = /\b(add|create|make|track|save|remind me to|put .* on my task list|add this to my tasks|make this a task|gaw[a-z]* ng task|gumawa ng task|idagdag.*task)\b/i.test(latestUserText);
+     const taskIntent = /\b(?:add|create|make|track)\s+(?:(?:a|an|new)\s+)?(?:task|to-?do)\b|\bremind me to\b|\bput\b.{0,100}\b(?:on|in)\s+(?:my\s+)?task list\b|\badd this to my tasks\b|\bmake this a task\b|\bsave\b.{0,80}\b(?:as a\s+)?task\b|\bgaw[a-z]* ng task\b|\bgumawa ng task\b|\bidagdag.*task\b/i.test(latestUserText);
      if (taskIntent && latestUserText.length < 700) {
       // Normalize command wording first, then extract explicit Project: and Task: fields.
       let requestText = latestUserText
