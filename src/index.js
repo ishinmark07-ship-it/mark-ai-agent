@@ -75,9 +75,8 @@ export default {
    if (!env.DB) return Response.json({ error: "D1 database binding DB is missing. Check Worker settings." }, { status: 500 });
    try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, project TEXT DEFAULT '', description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)").run();
-    try { await env.DB.prepare("ALTER TABLE tasks ADD COLUMN due_date TEXT").run(); } catch (migrationError) { if (!/duplicate column name/i.test(migrationError?.message || "")) throw migrationError; }
-    try { await env.DB.prepare("ALTER TABLE tasks ADD COLUMN priority TEXT NOT NULL DEFAULT 'medium'").run(); } catch (migrationError) { if (!/duplicate column name/i.test(migrationError?.message || "")) throw migrationError; }
-    try { await env.DB.prepare("ALTER TABLE tasks ADD COLUMN depends_on TEXT DEFAULT ''").run(); } catch (migrationError) { if (!/duplicate column name/i.test(migrationError?.message || "")) throw migrationError; }
+     // Schema changes are handled by reviewed D1 migrations, not repeated on every request.
+     // This keeps task reads fast and avoids runtime ALTER TABLE attempts on every visit.
     if (request.method === "GET") {
      const rows = await env.DB.prepare("SELECT id, title, project, description, status, due_date, priority, depends_on, created_at, updated_at FROM tasks ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'pending' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END, id DESC LIMIT 100").all();
      const tasks = rows.results || [];
