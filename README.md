@@ -9,7 +9,8 @@ A mobile-friendly AI assistant and project operator powered by OpenRouter and Cl
 3. Use the repository root as the build directory and deploy with `npx wrangler deploy --config wrangler.jsonc`. Do not make the migration command an automatic part of every deployment. Before the first V6 release, inspect pending migrations with `npx wrangler d1 migrations list mark-ai-memory --remote --config wrangler.jsonc`. If and only if a reviewed production migration is pending, apply it separately with `npx wrangler d1 migrations apply mark-ai-memory --remote --config wrangler.jsonc` and confirm the listed migration before proceeding. Wrangler creates a D1 backup after migration application. Then deploy the Worker.
 4. Confirm the production D1 binding `DB` points to the existing database `mark-ai-memory`. Do not point production at the staging database.
 5. Under **Settings → Variables and Secrets**, configure:
-   - Secret `OPENROUTER_API_KEY`: an OpenRouter API key. The Worker currently requests `openrouter/free`; free-model availability and routing can vary.
+   - Secret `OPENROUTER_API_KEY`: an OpenRouter API key. The Worker defaults to `openrouter/free`; free-model availability and routing can vary.
+   - Optional variable `MARK_AI_MODEL`: override the OpenRouter model route without editing code. If omitted or blank, MARK AI uses `openrouter/free`. Set only a model/route supported by your OpenRouter account.
    - Secret `MARK_MEMORY_TOKEN`: a private access key for task, memory, and code-change approval actions.
    - Secret `GITHUB_TOKEN`: a fine-grained GitHub token limited to the exact repositories MARK AI needs. Grant **Contents: Read and write** because approved proposals create a separate review branch and commit a file.
    - Variable `GITHUB_ALLOWED_REPOS`: comma-separated full repository names, for example `ishinmark07-ship-it/mark-ai-agent,ishinmark07-ship-it/zombie-survival-game`.
