@@ -25,7 +25,18 @@ MARK AI supports read-only project inspection through Gemini function calling:
 
 GitHub access is restricted to the exact repositories in `GITHUB_ALLOWED_REPOS`. MARK AI can also prepare an exact-match code-change proposal after reading the latest source. Proposals are stored in D1 and expire after 24 hours. Nothing is written to GitHub until the user enters the exact authenticated command `APPROVE CHANGE <proposal-id>`. Approval rechecks the source SHA, then writes the proposed file to a unique review branch only; it never updates `main` or deploys the Worker. Review and merge the branch through GitHub separately. Keep the token restricted to approved repositories and Contents permissions; never grant Admin or Delete.
 
-## Safe code-change workflow\n\n1. Ask MARK AI to inspect the current file and suggest a focused change.\n2. Review its exact before/after preview and proposal summary.\n3. If you want the change, enter the exact approval command while your private MARK AI memory key is set.\n4. MARK AI rechecks the original source version and creates a separate review branch.\n5. Run GitHub Actions validation, inspect the diff, and merge only when you are satisfied.\n6. Deploy to Cloudflare separately; MARK AI does not deploy automatically.\n\nNever approve a proposal you have not reviewed. Keep all secrets out of chat and source files.\n\n## Health check
+## Safe code-change workflow
+
+1. Ask MARK AI to inspect the current file and suggest a focused change.
+2. Review its exact before/after preview and proposal summary.
+3. If you want the change, enter the exact approval command while your private MARK AI memory key is set.
+4. MARK AI rechecks the original source version and creates a separate review branch.
+5. Run GitHub Actions validation, inspect the diff, and merge only when you are satisfied.
+6. Deploy to Cloudflare separately; MARK AI does not deploy automatically.
+
+Never approve a proposal you have not reviewed. Keep all secrets out of chat and source files.
+
+## Health check
 
 - Home page: the chat interface.
 - `/health`: checks whether the Worker is online.
