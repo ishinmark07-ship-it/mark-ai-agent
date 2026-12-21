@@ -2,5 +2,13 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mark-ai-agent-staging",
   "main": "src/index.js",
-  "compatibility_date": "2026-12-20"
+  "compatibility_date": "2026-12-20",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mark-ai-memory-staging",
+      "database_id": "3054ae1f-b0d5-492f-90da-dfb1e25eea8b",
+      "migrations_dir": "migrations/staging"
+    }
+  ]
 }
