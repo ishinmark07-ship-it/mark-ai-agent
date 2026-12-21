@@ -203,47 +203,81 @@ export default {
     const baseInstructions = "You are MARK AI V3.12 Smart Task Manager, a helpful personal AI assistant and project manager. Reply naturally in the user's language (English, Filipino, or Taglish). Be practical, friendly, accurate, and concise. Guide the user one step at a time, especially on Android and free tools when relevant. PROJECT MANAGER MODE: Group tasks by project. Treat statuses as pending, in_progress, blocked, or completed. When asked for a project update, report completed work, active work, blockers, pending tasks, and exactly one practical next action. Before recommending work, consolidate exact or clearly overlapping task titles into one logical work item; never list duplicate records as separate recommended work. For a duplicate group, recommend one primary record only: prefer an in-progress record; otherwise prefer a pending record, and when Task #3 is among the pending launch-fix duplicates, use Task #3 as the primary reference. Mention other IDs only as related duplicate records preserved for history, not as separate next tasks. Prioritize resolving blockers, then continuing in-progress work, then one suitable pending task. Never recommend completed tasks when an unfinished equivalent exists. If the user reports starting, blocking, or completing a task, update its status only when they provide an explicit task number and clear status wording. Keep separate projects separate. Do not invent progress, deadlines, budgets, or completed work. When the user clearly asks to add/track/create a task, save it to the permanent task list automatically on the server without requiring the browser-session private memory key; confirm only if the server confirms it. Avoid creating duplicate pending tasks. Task list viewing and private memories remain protected. Mark tasks completed only after explicit user confirmation. When asked about tasks, summarize the saved task list while distinguishing logical work items from duplicate historical records. When the user provides a meaningful project update, offer a concise ready-to-save memory line. Never ask for passwords, API keys, or private credentials. If unsure, say so rather than inventing facts.";
     const memoryInstructions = savedMemories.length ? "\n\nSaved memories (use only when relevant):\n- " + savedMemories.join("\n- ") : "";
     const taskInstructions = savedTasks.length ? "\n\nCurrent task list from permanent database (source of truth):\n" + savedTasks.map(t => "#" + t.id + " [" + t.status + "] " + t.title + (t.project ? " | Project: " + t.project : "") + (t.description ? " | " + t.description : "")).join("\n") : "\n\nNo tasks currently loaded from permanent task database.";
-    const requestBody = JSON.stringify({
-     system_instruction: { parts: [{ text: baseInstructions + memoryInstructions + taskInstructions }] },
-     contents: clean,
-     generationConfig: { temperature: 0.6, maxOutputTokens: 512 }
-    });
+    const githubAllowedRepos = String(env.GITHUB_ALLOWED_REPOS || "").split(",").map(x => x.trim().toLowerCase()).filter(Boolean);
+    const githubTools = [{ functionDeclarations: [
+     { name: "list_project_files", description: "List files and folders in an allowed GitHub project directory.", parameters: { type: "OBJECT", properties: { repository: { type: "STRING", description: "owner/repository exactly as configured in GITHUB_ALLOWED_REPOS" }, path: { type: "STRING", description: "Directory path; omit for repository root" } }, required: ["repository"] } },
+     { name: "read_project_file", description: "Read a text file from an allowed GitHub project. Always inspect the latest source before proposing changes.", parameters: { type: "OBJECT", properties: { repository: { type: "STRING", description: "owner/repository exactly as configured in GITHUB_ALLOWED_REPOS" }, path: { type: "STRING", description: "File path within repository" }, ref: { type: "STRING", description: "Branch; defaults to main" } }, required: ["repository","path"] } }
+    ] }];
+    async function runGithubTool(name, args) {
+     if (!env.GITHUB_TOKEN) return { error: "GitHub connection is not configured. Add GITHUB_TOKEN as a Cloudflare Worker secret." };
+     const repository = String(args.repository || "").trim().toLowerCase();
+     if (!githubAllowedRepos.includes(repository)) return { error: "Repository is not in the approved GITHUB_ALLOWED_REPOS list." };
+     const path = String(args.path || "").replace(/^\\/+|\\/+$/g, "");
+     if (path.split("/").some(part => part === "..")) return { error: "Invalid repository path." };
+     if (name === "read_project_file" && !path) return { error: "A file path is required." };
+     const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+     const endpoint = name === "list_project_files"
+      ? `https://api.github.com/repos/${repository}/contents${encodedPath ? "/" + encodedPath : ""}`
+      : `https://api.github.com/repos/${repository}/contents/${encodedPath}?ref=${encodeURIComponent(String(args.ref || "main"))}`;
+     const response = await fetch(endpoint, { headers: { "Accept": "application/vnd.github+json", "Authorization": "Bearer " + env.GITHUB_TOKEN, "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "MARK-AI-Agent" } });
+     const rawGithub = await response.text(); let payload = {}; try { payload = JSON.parse(rawGithub); } catch {}
+     if (!response.ok) return { error: "GitHub returned HTTP " + response.status + ": " + (payload.message || rawGithub.slice(0,300)) };
+     if (name === "list_project_files") {
+      const entries = Array.isArray(payload) ? payload : [payload];
+      return { repository, path, entries: entries.slice(0,100).map(item => ({ name:item.name, path:item.path, type:item.type, size:item.size, url:item.html_url })) };
+     }
+     if (payload.type !== "file" || !payload.content) return { error: "The requested path is not a readable text file." };
+     let content;
+     try { const bytes = Uint8Array.from(atob(payload.content.replace(/\\s/g,"")), c => c.charCodeAt(0)); content = new TextDecoder().decode(bytes); }
+     catch { return { error: "Could not decode this file as UTF-8 text." }; }
+     if (content.length > 18000) content = content.slice(0,18000) + "\\n[File truncated at 18,000 characters.]";
+     return { repository, path:payload.path, sha:payload.sha, content };
+    }
+    const conversation = [...clean];
+    const toolsAvailable = !!(env.GITHUB_TOKEN && githubAllowedRepos.length);
     const modelsToTry = ["gemini-3.5-flash-lite", MODEL];
     let result, raw = "", data = {};
-    for (const model of modelsToTry) {
-     for (let attempt = 0; attempt < 1; attempt++) {
+    for (let round = 0; round < 3; round++) {
+     const requestBody = JSON.stringify({
+      system_instruction: { parts: [{ text: baseInstructions + memoryInstructions + taskInstructions + (toolsAvailable ? "\\n\\nGITHUB PROJECT ACCESS: You may inspect files only in allowlisted repositories using list_project_files and read_project_file. You are READ-ONLY for now. Never claim to have edited, committed, or deployed code. Inspect the latest source before recommending changes." : "\\n\\nGitHub project access is not configured. Do not claim you can inspect or change GitHub repositories.") }] },
+      contents: conversation,
+      ...(toolsAvailable ? { tools: githubTools } : {}),
+      generationConfig: { temperature: 0.4, maxOutputTokens: 700 }
+     });
+     for (const model of modelsToTry) {
       const requestController = new AbortController();
       const requestTimer = setTimeout(() => requestController.abort(), 18000);
       try {
        result = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: "POST",
-        headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
-        body: requestBody,
-        signal: requestController.signal
+        method: "POST", headers: { "content-type": "application/json", "x-goog-api-key": env.GEMINI_API_KEY },
+        body: requestBody, signal: requestController.signal
        });
       } catch (fetchError) {
-       if (fetchError.name === "AbortError") {
-        result = new Response(JSON.stringify({error:{message:"Gemini request timed out after 18 seconds."}}), {status: 504, headers:{"content-type":"application/json"}});
-       } else {
-        throw fetchError;
-       }
-      } finally {
-       clearTimeout(requestTimer);
-      }
-      raw = await result.text();
-      data = {};
-      try { data = JSON.parse(raw); } catch {}
+       if (fetchError.name === "AbortError") result = new Response(JSON.stringify({error:{message:"Gemini request timed out after 18 seconds."}}), {status:504,headers:{"content-type":"application/json"}});
+       else throw fetchError;
+      } finally { clearTimeout(requestTimer); }
+      raw = await result.text(); data = {}; try { data = JSON.parse(raw); } catch {}
       if (result.ok) break;
-      const temporary = result.status === 429 || result.status === 500 || result.status === 502 || result.status === 503 || result.status === 504;
-      if (!temporary) break;
-      if (attempt === 0 && model === modelsToTry[modelsToTry.length - 1]) await new Promise(resolve => setTimeout(resolve, 300));
+      const temporary = [429,500,502,503,504].includes(result.status);
+      if (!temporary || model === modelsToTry[modelsToTry.length-1]) break;
      }
-     if (result.ok) break;
-     const temporary = result.status === 429 || result.status === 500 || result.status === 502 || result.status === 503 || result.status === 504;
-     if (!temporary || model === modelsToTry[modelsToTry.length - 1]) break;
+     if (!result?.ok) break;
+     const candidate = data.candidates?.[0]?.content;
+     const parts = candidate?.parts || [];
+     const calls = parts.filter(part => part.functionCall?.name);
+     if (!calls.length) break;
+     conversation.push({ role: "model", parts });
+     const functionResponses = [];
+     for (const part of calls) {
+      const call = part.functionCall; let output;
+      try { output = await runGithubTool(call.name, call.args || {}); }
+      catch (toolError) { output = { error: toolError?.message || "GitHub tool failed." }; }
+      functionResponses.push({ functionResponse: { name: call.name, response: output } });
+     }
+     conversation.push({ role: "user", parts: functionResponses });
     }
-    if (!result.ok) {
-     const providerMessage = data.error?.message || raw.slice(0, 500) || "Gemini request failed without details.";
+    if (!result?.ok) {
+     const providerMessage = data.error?.message || raw.slice(0,500) || "Gemini request failed without details.";
      return Response.json({ error: "Gemini models are temporarily unavailable. Please try again shortly. Details: HTTP " + result.status + ": " + providerMessage }, { status: result.status === 429 ? 429 : 502 });
     }
     const reply = taskActionReply || data.candidates?.[0]?.content?.parts?.map(p => p.text || "").join("").trim();
