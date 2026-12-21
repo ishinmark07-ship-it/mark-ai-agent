@@ -74,7 +74,7 @@ export default {
    }
    if (!env.DB) return Response.json({ error: "D1 database binding DB is missing. Check Worker settings." }, { status: 500 });
    try {
-    await env.DB.prepare("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, project TEXT DEFAULT '', description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)").run();
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, project TEXT DEFAULT '', description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP, due_date TEXT, priority TEXT NOT NULL DEFAULT 'medium', depends_on TEXT DEFAULT '')").run();
      // Schema changes are handled by reviewed D1 migrations, not repeated on every request.
      // This keeps task reads fast and avoids runtime ALTER TABLE attempts on every visit.
     if (request.method === "GET") {
@@ -268,7 +268,7 @@ export default {
     // Task actions are handled securely on the server without requiring a browser-session memory key.
     // Private memories remain protected by MARK_MEMORY_TOKEN.
     if (env.DB) {
-     await env.DB.prepare("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, project TEXT DEFAULT '', description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)").run();
+     await env.DB.prepare("CREATE TABLE IF NOT EXISTS tasks (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, project TEXT DEFAULT '', description TEXT DEFAULT '', status TEXT NOT NULL DEFAULT 'pending', created_at DATETIME DEFAULT CURRENT_TIMESTAMP, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP, due_date TEXT, priority TEXT NOT NULL DEFAULT 'medium', depends_on TEXT DEFAULT '')").run();
      const taskRows = await env.DB.prepare("SELECT id, title, project, description, status, due_date FROM tasks ORDER BY CASE status WHEN 'in_progress' THEN 0 WHEN 'pending' THEN 1 WHEN 'blocked' THEN 2 ELSE 3 END, id DESC LIMIT 100").all();
      savedTasks = taskRows.results || [];
      const latestUserText = [...clean].reverse().find(x => x.role === "user")?.parts?.[0]?.text || "";
