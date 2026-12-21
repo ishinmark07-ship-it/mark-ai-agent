@@ -35,6 +35,8 @@ function bubble(text,who){const el=document.createElement('div');el.className='m
 if(history.length){chat.innerHTML='';for(const item of history)bubble(item.parts[0].text,item.role==='user'?'user':'bot');}else{saveHistory();}
 clear.addEventListener('click',()=>{history=[];try{localStorage.removeItem(STORAGE_KEY);}catch{}chat.innerHTML='';bubble("Chat history cleared. Hi! I'm MARK AI. What would you like help with?",'bot');});
 async function submitMessage(){const message=input.value.trim();if(!message||send.disabled)return;input.value='';bubble(message,'user');history.push({role:'user',parts:[{text:message}]});saveHistory();send.disabled=true;const waiting=bubble('Connecting to MARK AI…','bot');const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),120000);try{
+const taskStatusIntent=message.trim().match(/^(?:(?:hey\\s+)?mark(?:\\s+ai)?[,!:\\s-]*)?(?:please\\s+)?(?:set|mark|update)\\s+task\\s*#?(\\d+)\\s+(?:to|as)\\s+(in\\s+progress|pending|blocked|completed|complete|done)[.!?]*$/i)||message.trim().match(/^task\\s*#?(\\d+)\\s+(?:is now|is)\\s+(in\\s+progress|pending|blocked|completed|complete|done)[.!?]*$/i);
+if(taskStatusIntent){if(!memoryToken)throw new Error('To update your private task list, tap Memory key and enter your private access key first.');const id=Number(taskStatusIntent[1]),phrase=taskStatusIntent[2].toLowerCase().replace(/\\s+/g,' '),status=/^(done|complete|completed)$/.test(phrase)?'completed':phrase==='blocked'?'blocked':phrase==='in progress'?'in_progress':'pending';const updated=await taskRequest('/api/tasks',{method:'PATCH',body:JSON.stringify({id,status})});const reply='Task #'+id+' updated successfully to '+status.replace('_',' ')+'.';waiting.textContent=reply;history.push({role:'model',parts:[{text:reply}]});history=history.slice(-16);saveHistory();return;}
 const taskListIntent=/^(?:hey\\s+)?(?:mark(?:\\s+ai)?[,!: ]*)?(?:show|list|display|view)\\s+(?:(?:me|my)\\s+)?(?:current\\s+)?tasks?\\s*[.!?]*$|^(?:what(?:'s| is)\\s+)?my\\s+tasks?\\s*[.!?]*$|^task\\s+list\\s*[.!?]*$/i.test(message.trim());
 if(taskListIntent){if(!memoryToken)throw new Error('To view your private task list, tap Memory key and enter your private access key first.');const taskData=await taskRequest('/api/tasks');const taskRows=taskData.tasks||[];const taskLines=['YOUR TASKS — '+taskRows.length+' shown',''];if(!taskRows.length)taskLines.push('No tasks yet.');else for(const task of taskRows){taskLines.push('#'+task.id+' ['+String(task.status||'pending').toUpperCase()+'] '+task.title);if(task.project)taskLines.push('Project: '+task.project);if(task.description)taskLines.push('Details: '+task.description);taskLines.push('');}taskLines.push('To complete a task, tap Add task and enter COMPLETE followed by its task number.');waiting.textContent=taskLines.join('\\n');history.push({role:'model',parts:[{text:waiting.textContent}]});history=history.slice(-16);saveHistory();return;}
 const rememberMatch=message.match(/^remember(?:\\s+(this|that|project|goal|preference|task))?\\s*:\\s*(.+)$/i);
@@ -74,6 +76,10 @@ export default {
      const project = String(body.project || "").trim().slice(0, 200);
      const description = String(body.description || "").trim().slice(0, 1000);
      if (!title) return Response.json({ error: "Task title is required." }, { status: 400 });
+     const normalizeTaskText = value => String(value || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+     const existingRows = await env.DB.prepare("SELECT id, title, project, status FROM tasks WHERE status != 'completed' ORDER BY id DESC LIMIT 500").all();
+     const duplicate = (existingRows.results || []).find(t => normalizeTaskText(t.title) === normalizeTaskText(title) && normalizeTaskText(t.project) === normalizeTaskText(project));
+     if (duplicate) return Response.json({ saved: false, duplicate: true, id: duplicate.id, title: duplicate.title, status: duplicate.status, message: "This task already exists as Task #" + duplicate.id + ". No duplicate was created." });
      const result = await env.DB.prepare("INSERT INTO tasks (title, project, description) VALUES (?, ?, ?)").bind(title, project, description).run();
      return Response.json({ saved: true, id: result.meta?.last_row_id });
     }
@@ -207,7 +213,7 @@ export default {
       if (title && !/^(task|to-?do|my task)$/i.test(title)) {
        const normalize = value => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
        const normalizedTitle = normalize(title);
-       const duplicate = savedTasks.find(t => t.status === "pending" && normalize(t.title) === normalizedTitle && normalize(t.project || "") === normalize(project));
+       const duplicate = savedTasks.find(t => t.status !== "completed" && normalize(t.title) === normalizedTitle && normalize(t.project || "") === normalize(project));
        if (duplicate) {
         taskActionReply = "This task is already on your pending task list as #" + duplicate.id + ": " + duplicate.title + ". No duplicate was created.";
        } else {
