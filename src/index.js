@@ -132,21 +132,28 @@ export default {
      const taskRows = await env.DB.prepare("SELECT id, title, project, description, status FROM tasks ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 100").all();
      savedTasks = taskRows.results || [];
      const latestUserText = [...clean].reverse().find(x => x.role === "user")?.parts?.[0]?.text || "";
-     const taskIntent = /\b(add|create|make|track|save|remind me to|put .* on my task list|add this to my tasks|make this a task)\b/i.test(latestUserText);
+     const taskIntent = /\b(add|create|make|track|save|remind me to|put .* on my task list|add this to my tasks|make this a task|gaw[a-z]* ng task|gumawa ng task|idagdag.*task)\b/i.test(latestUserText);
      if (taskIntent && latestUserText.length < 700) {
-      let title = latestUserText
-       .replace(/^(please\s+)?(mark ai[,\s]*)?(can you\s+)?(add|create|make|track|save)\s+(this\s+)?(a\s+)?(task|to-?do)?[:\s-]*/i, "")
-       .replace(/\b(for|under)\s+(the\s+)?project\s*[:\s]*/i, " | Project: ")
-       .replace(/\bto (my )?(task list|tasks)\b/i, "")
+      // Normalize command wording first, then extract explicit Project: and Task: fields.
+      let requestText = latestUserText
+       .replace(/^\s*(?:hey\s+)?mark(?:\s+ai)?[,:\s-]*/i, "")
+       .replace(/^\s*(please\s+|kindly\s+)?(can you\s+|could you\s+)?/i, "")
        .trim();
-      const projectMatch = title.match(/\bproject\s*:\s*([^|.\n]+)/i);
-      const project = projectMatch ? projectMatch[1].trim().slice(0,200) : "";
-      if (projectMatch) title = title.replace(projectMatch[0], "").replace(/[|,;\s]+$/, "").trim();
-      title = title.replace(/^[:\s-]+|[.\s]+$/g, "").slice(0,200);
-      if (title && !/^(task|to-?do)$/i.test(title)) {
+      const taskField = requestText.match(/\btask\s*:\s*([\s\S]+)$/i);
+      const projectField = requestText.match(/\bproject\s*:\s*([\s\S]*?)(?=\s*[.;,|]?\s*\btask\s*:|$)/i);
+      let project = projectField ? projectField[1].replace(/[.;,|\s]+$/g, "").trim().slice(0,200) : "";
+      let title = taskField ? taskField[1].trim() : requestText
+       .replace(/^(?:please\s+)?(?:add|create|make|track|save|gaw[a-z]*|gumawa|idagdag)\s+(?:a\s+|an\s+|ng\s+)?(?:new\s+)?(?:task|to-?do)?\s*/i, "")
+       .replace(/\b(?:to\s+)?(?:my\s+)?(?:project|task list|tasks)\b\s*:?/i, "")
+       .replace(/\bunder\s+(?:the\s+)?project\b\s*:?/i, "")
+       .replace(/\bproject\s*:\s*[^.;|]+/i, "")
+       .trim();
+      title = title.replace(/^[\s:;,.-]+|[\s.;,|]+$/g, "").replace(/^(?:task\s*:\s*)/i, "").trim().slice(0,200);
+      project = project.replace(/^(?:the\s+)?/i, "").trim();
+      if (title && !/^(task|to-?do|my task)$/i.test(title)) {
        const normalize = value => value.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
        const normalizedTitle = normalize(title);
-       const duplicate = savedTasks.find(t => t.status === "pending" && normalize(t.title) === normalizedTitle);
+       const duplicate = savedTasks.find(t => t.status === "pending" && normalize(t.title) === normalizedTitle && normalize(t.project || "") === normalize(project));
        if (duplicate) {
         taskActionReply = "This task is already on your pending task list as #" + duplicate.id + ": " + duplicate.title + ". No duplicate was created.";
        } else {
@@ -157,7 +164,7 @@ export default {
        }
       }
      }
-     // Mark tasks completed only on explicit completion phrasing and a provided task number.
+    // Mark tasks completed only on explicit completion phrasing and a provided task number.
      if (/\b(mark|set|complete|finish)\b.*\b(task|done|completed)\b/i.test(latestUserText) || /\b(task|this)\b.*\b(done|completed|finished)\b/i.test(latestUserText)) {
       const taskId = latestUserText.match(/#?\s*(\d+)\b/);
       if (taskId && /\b(done|complete|completed|finished)\b/i.test(latestUserText)) {
