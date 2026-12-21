@@ -1,4 +1,5 @@
-    const taskActionInstructions = taskActionResult ? "\\n\\nVerified task action result from server/database: " + taskActionResult : "";\n    const taskInstructions = savedTasks.length ? "\n\nCurrent task list from permanent database (source of truth):\n" + savedTasks.map(t => "#" + t.id + " [" + t.status + "] " + t.title + (t.project ? " | Project: " + t.project : "") + (t.description ? " | " + t.description : "")).join("\n") : "\n\nNo tasks currently loaded from permanent task database.";
+    const taskActionInstructions = taskActionResult ? "\\n\\nVerified task action result from server/database: " + taskActionResult : "";
+    const taskInstructions = savedTasks.length ? "\n\nCurrent task list from permanent database (source of truth):\n" + savedTasks.map(t => "#" + t.id + " [" + t.status + "] " + t.title + (t.project ? " | Project: " + t.project : "") + (t.description ? " | " + t.description : "")).join("\n") : "\n\nNo tasks currently loaded from permanent task database.";
     const requestBody = JSON.stringify({
      system_instruction: { parts: [{ text: baseInstructions + memoryInstructions + taskInstructions + taskActionInstructions }] },
      contents: clean,
