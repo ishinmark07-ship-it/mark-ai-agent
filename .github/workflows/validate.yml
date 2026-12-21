@@ -24,3 +24,13 @@ jobs:
         run: npx --yes wrangler deploy --dry-run --outdir=/tmp/mark-ai-worker-build
       - name: Validate isolated staging Worker configuration
         run: npx --yes wrangler deploy --config wrangler.staging.jsonc --dry-run --outdir=/tmp/mark-ai-staging-build
+      - name: Verify live staging Worker health endpoint
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors https://mark-ai-agent-staging.businessmailaccs777.workers.dev/health -o /tmp/mark-health.json
+          node --input-type=module -e "import fs from 'node:fs'; const data=JSON.parse(fs.readFileSync('/tmp/mark-health.json','utf8')); if(data.status!=='online'||data.agent!=='MARK AI') throw new Error('Unexpected staging health response: '+JSON.stringify(data)); console.log('Live staging Worker is online:', data.agent);"
+      - name: Verify live staging assistant page
+        run: |
+          curl --fail --silent --show-error --retry 5 --retry-delay 5 --retry-all-errors https://mark-ai-agent-staging.businessmailaccs777.workers.dev/ -o /tmp/mark-home.html
+          grep -q 'MARK AI' /tmp/mark-home.html
+          grep -q '/api/chat' /tmp/mark-home.html
+          echo "Live staging assistant page is serving."
