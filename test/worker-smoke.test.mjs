@@ -62,6 +62,33 @@ test("Gemini can answer without a Groq secret", async (t) => {
   assert.match(calledUrl, /generativelanguage\.googleapis\.com/);
 });
 
+test("Groq is used when Gemini fails", async (t) => {
+  const attempted = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    const endpoint = String(url);
+    attempted.push(endpoint);
+    if (endpoint.includes("generativelanguage.googleapis.com")) {
+      return new Response(JSON.stringify({ error: { message: "simulated Gemini outage" } }), {
+        status: 503, headers: { "content-type": "application/json" }
+      });
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Groq fallback reply" } }] }), {
+      status: 200, headers: { "content-type": "application/json" }
+    });
+  });
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Hello" }] }] })
+  }), { GEMINI_API_KEY: "test-gemini-key", GROQ_API_KEY: "test-groq-key" });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.provider, "groq");
+  assert.equal(data.reply, "Groq fallback reply");
+  assert.equal(attempted.length, 3);
+  assert.ok(attempted.at(-1).includes("api.groq.com"));
+});
+
 test("chat falls back to Standalone Mode when Gemini and Groq both fail", async (t) => {
   const attempted = [];
   t.mock.method(globalThis, "fetch", async (url) => {
