@@ -17,6 +17,8 @@ test("home page serves the chat interface", async () => {
   const html = await response.text();
   assert.match(html, /MARK AI/);
   assert.match(html, /api\/chat/);
+  assert.match(html, /grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(html, /min-height:44px/);
   assert.match(response.headers.get("content-security-policy") || "", /default-src 'self'/);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.equal(response.headers.get("x-frame-options"), "DENY");
