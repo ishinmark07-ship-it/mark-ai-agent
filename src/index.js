@@ -486,14 +486,24 @@ export default {
      function: { name: fn.name, description: fn.description, parameters: toJsonSchema(fn.parameters) }
     }))) : [];
     const allowedToolNames = new Set(["list_project_files","read_project_file","search_project_file","propose_project_file_patch"]);
-    const providerOrder = String(env.MARK_AI_PROVIDER_ORDER || "gemini,claude,groq").split(",").map(x=>x.trim().toLowerCase()).filter(x=>["gemini","claude","groq"].includes(x));
+    const providerOrder = String(env.MARK_AI_PROVIDER_ORDER || "gemini,groq").split(",").map(x=>x.trim().toLowerCase()).filter(x=>["gemini","groq"].includes(x));
     const providerConfig = {
      gemini: { key:env.GEMINI_API_KEY, model:String(env.GEMINI_MODEL || "gemini-3.5-flash-lite"), label:"Gemini" },
      claude: { key:env.ANTHROPIC_API_KEY, model:String(env.ANTHROPIC_MODEL || "claude-haiku-4-5-20251001"), label:"Claude" },
      groq: { key:env.GROQ_API_KEY, model:String(env.MARK_AI_MODEL || MODEL_DEFAULT), label:"Groq" }
     };
     const configuredProviders = providerOrder.filter(name=>providerConfig[name].key && (name!=="claude" || providerConfig.claude.model));
-    if (!configuredProviders.length) return Response.json({error:"No AI provider is configured. Add at least one of GEMINI_API_KEY, ANTHROPIC_API_KEY, or GROQ_API_KEY to the Worker secrets."},{status:500});
+    function standaloneReply(userText) {
+     const text=String(userText||"").trim();
+     const lower=text.toLowerCase();
+     let message="I'm running in Standalone Mode because no AI provider is currently available. I can still keep the website open and use its built-in features, but I cannot perform AI reasoning, generate new intelligent answers, or inspect GitHub files until Gemini or Groq is available again.\n\nYou can still use the built-in My tasks, Project dashboard, Daily report, Add task, and other website tools. Your saved data is not intentionally cleared by switching modes.\n\nWhen an AI provider becomes available, AI mode will resume automatically on your next message.";
+     if (/^(hi|hello|hey|good morning|good afternoon|good evening)\b/.test(lower)) message="Hello! MARK AI is online in Standalone Mode. The website's built-in features remain available, but AI chat is temporarily unavailable until Gemini or Groq responds.";
+     else if (/\b(task|tasks|dashboard|daily report|add task|memory)\b/.test(lower)) message="MARK AI is in Standalone Mode. Use the website's built-in buttons for My tasks, Project dashboard, Daily report, Add task, and memory tools. These features do not require an AI provider, although their connected database or access key must still be configured. I cannot interpret or execute new natural-language task commands while AI providers are unavailable.";
+     else if (/\b(github|repository|repo|source code|readme|branch|pull request)\b/.test(lower)) message="GitHub assistance needs an available AI provider to select and call the approved GitHub tools. Standalone Mode cannot inspect or modify repository files. Your repository and approval safeguards remain unchanged.";
+     else if (/\b(provider|standalone|offline|ai mode|status)\b/.test(lower)) message="MARK AI status: STANDALONE MODE. Gemini and Groq are the only enabled provider choices. I will automatically try them again on your next message. If both are unavailable, this built-in response remains available.";
+     return {reply:message,provider:"STANDALONE",model:"local-rules-v1",mode:"standalone",providerElapsedMs:0,serverTimeMs:0,providerFallback:[],providerDiagnostics:{order:providerOrder.join(","),geminiConfigured:!!providerConfig.gemini.key,groqConfigured:!!providerConfig.groq.key,standalone:true}};
+    }
+    if (!configuredProviders.length) return Response.json(standaloneReply(conversation.filter(item=>item.role==="user").slice(-1)[0]?.content),{status:200});
     const claudeMessages = history => {
      const messages=[];
      for(let i=0;i<history.length;i++){
@@ -573,7 +583,7 @@ export default {
       providerFailures.push(candidate+" HTTP "+result.status+": "+result.error);
      }
      if(!result?.ok){
-      return Response.json({error:"All configured AI providers failed. "+providerFailures.slice(-3).join(" | ")},{status:502});
+      return Response.json({...standaloneReply(conversation.filter(item=>item.role==="user").slice(-1)[0]?.content),providerFallback:providerFailures.slice(-3).map(x=>String(x).slice(0,300))},{status:200});
      }
      const message=result.message;
      const calls=Array.isArray(message.tool_calls)?message.tool_calls:[];
@@ -605,7 +615,7 @@ export default {
       else providerFailures.push(candidate+" recovery HTTP "+recovery.status+": "+recovery.error);
      }
     }
-    if(!reply)return Response.json({error:"No provider produced a final answer. "+providerFailures.slice(-3).join(" | ")},{status:502});
+    if(!reply)return Response.json({...standaloneReply(conversation.filter(item=>item.role==="user").slice(-1)[0]?.content),providerFallback:providerFailures.slice(-3).map(x=>String(x).slice(0,300))},{status:200});
     return Response.json({reply,provider:activeProvider,model:activeModel,providerElapsedMs,serverTimeMs:Math.round(performance.now()-requestStartedAt),providerFallback:providerFailures.slice(-3).map(x=>String(x).slice(0,300)),providerDiagnostics:{order:providerOrder.join(","),geminiConfigured:!!providerConfig.gemini.key,geminiEnabled:configuredProviders.includes("gemini")}});
    } catch (error) {
     return Response.json({ error: "Unable to process the request. " + (error?.message || "") }, { status: 400 });
