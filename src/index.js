@@ -486,8 +486,8 @@ export default {
     const allowedToolNames = new Set(["list_project_files","read_project_file","search_project_file","propose_project_file_patch"]);
     const providerOrder = String(env.MARK_AI_PROVIDER_ORDER || "gemini,claude,groq").split(",").map(x=>x.trim().toLowerCase()).filter(x=>["gemini","claude","groq"].includes(x));
     const providerConfig = {
-     gemini: { key:env.GEMINI_API_KEY, model:String(env.GEMINI_MODEL || "gemini-2.5-flash"), label:"Gemini" },
-     claude: { key:env.ANTHROPIC_API_KEY, model:String(env.ANTHROPIC_MODEL || "claude-sonnet-4-5"), label:"Claude" },
+     gemini: { key:env.GEMINI_API_KEY, model:String(env.GEMINI_MODEL || "gemini-3.8-flash"), label:"Gemini" },
+     claude: { key:env.ANTHROPIC_API_KEY, model:String(env.ANTHROPIC_MODEL || "claude-sonnet-5-5"), label:"Claude" },
      groq: { key:env.GROQ_API_KEY, model:String(env.MARK_AI_MODEL || MODEL_DEFAULT), label:"Groq" }
     };
     const configuredProviders = providerOrder.filter(name=>providerConfig[name].key);
@@ -524,8 +524,8 @@ export default {
       let response, payload;
       if(provider==="claude"){
        const tools=includeTools?providerTools.map(t=>({name:t.function.name,description:t.function.description,input_schema:t.function.parameters})): [];
-       payload={model:cfg.model,max_tokens:700,temperature:0.3,system:systemText,messages:claudeMessages(history),...(tools.length?{tools,tool_choice:{type:"auto"}}:{})};
-       response=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":cfg.key,"anthropic-version":"2023-06-01"},body:JSON.stringify(payload),signal:controller.signal});
+       payload={model:cfg.model,max_tokens:700,system:systemText,messages:claudeMessages(history),...(tools.length?{tools,tool_choice:{type:"auto"}}:{})};
+       response=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":cfg.key,"anthropic-version":"2026-10-21"},body:JSON.stringify(payload),signal:controller.signal});
       } else {
        const endpoint=provider==="gemini"?"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions":"https://api.groq.com/openai/v1/chat/completions";
        payload={model:cfg.model,messages:[{role:"system",content:systemText},...history],temperature:0.3,max_completion_tokens:700,...(includeTools&&providerTools.length?{tools:providerTools,tool_choice:"auto"}:{})};
