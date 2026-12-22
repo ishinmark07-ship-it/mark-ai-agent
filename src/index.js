@@ -446,7 +446,7 @@ export default {
      }
      return output;
     };
-    const openRouterTools = toolsAvailable ? githubTools.flatMap(group => (group.functionDeclarations || []).map(fn => ({
+    const providerTools = toolsAvailable ? githubTools.flatMap(group => (group.functionDeclarations || []).map(fn => ({
      type: "function",
      function: { name: fn.name, description: fn.description, parameters: toJsonSchema(fn.parameters) }
     }))) : [];
@@ -457,8 +457,8 @@ export default {
       model: model,
       messages: [{ role: "system", content: systemText }, ...conversation],
       temperature: 0.4,
-      max_tokens: 1400,
-      ...(openRouterTools.length ? { tools: openRouterTools, tool_choice: "auto" } : {})
+      max_completion_tokens: 1400,
+      ...(providerTools.length ? { tools: providerTools, tool_choice: "auto" } : {})
      };
      const requestController = new AbortController();
      const requestTimer = setTimeout(() => requestController.abort(), 45000);
@@ -527,7 +527,7 @@ export default {
         model: model,
         messages: [{ role: "system", content: systemText + "\n\nRECOVERY MODE: Answer the user's latest request directly in plain text. Do not call tools or claim external actions." }, ...conversation],
         temperature: 0.3,
-        max_tokens: 900
+        max_completion_tokens: 900
        }),
        signal: recoveryController.signal
       });
