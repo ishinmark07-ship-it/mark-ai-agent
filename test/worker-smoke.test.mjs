@@ -42,7 +42,7 @@ test("chat enters Standalone Mode when no AI provider secrets are configured", a
   assert.match(data.reply, /Standalone Mode/);
 });
 
-test("local task creation still returns its saved result without AI providers", async () => {
+test("local task creation still returns its saved result without AI providers when authenticated", async () => {
   const db = {
     prepare() {
       const statement = {
@@ -55,13 +55,28 @@ test("local task creation still returns its saved result without AI providers", 
   };
   const response = await worker.fetch(request("/api/chat", {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", "x-mark-memory-token": "test-private-key" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "add task: Test offline task" }] }] })
-  }), { DB: db });
+  }), { DB: db, MARK_MEMORY_TOKEN: "test-private-key" });
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.provider, "LOCAL");
   assert.match(data.reply, /Task #7 was automatically saved/);
+});
+
+test("unauthenticated chat cannot read or create private tasks", async () => {
+  let databaseCalls = 0;
+  const db = { prepare() { databaseCalls++; throw new Error("Private task database must not be accessed."); } };
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "add task: Private task" }] }] })
+  }), { DB: db, MARK_MEMORY_TOKEN: "test-private-key" });
+  assert.equal(response.status, 200);
+  assert.equal(databaseCalls, 0);
+  const data = await response.json();
+  assert.notEqual(data.provider, "LOCAL");
+  assert.match(data.reply, /Standalone Mode/);
 });
 
 test("Gemini can answer without a Groq secret", async (t) => {
