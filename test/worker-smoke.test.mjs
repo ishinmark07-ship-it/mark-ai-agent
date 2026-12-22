@@ -332,17 +332,26 @@ test("rendered browser scripts compile without syntax errors", async () => {
   assert.match(html, /copy-message/);
 });
 
-test("both staging configs isolate Worker, database, migrations and repository allowlist", () => {
-  for (const name of ["wrangler.jsonc", "wrangler.staging.jsonc"]) {
-    const config = JSON.parse(readFileSync(new URL("../" + name, import.meta.url), "utf8"));
-    assert.equal(config.name, "mark-ai-agent-staging");
+test("production and staging configs isolate Worker, database and private access", () => {
+  const production = JSON.parse(readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8"));
+  const staging = JSON.parse(readFileSync(new URL("../wrangler.staging.jsonc", import.meta.url), "utf8"));
+  for (const config of [production, staging]) {
     assert.equal(config.vars.GITHUB_ALLOWED_REPOS, "ishinmark07-ship-it/mark-ai-agent");
     assert.equal(config.vars.MARK_AI_REQUIRE_ACCESS, "true");
-    const db = config.d1_databases.find(binding => binding.binding === "DB");
-    assert.equal(db.database_name, "mark-ai-memory-staging");
-    assert.equal(db.database_id, "3054ae1f-b0d5-492f-90da-dfb1e25eea8b");
-    assert.equal(db.migrations_dir, "migrations/staging");
   }
+  assert.equal(production.name, "mark-ai-agent");
+  assert.equal(production.vars.MARK_AI_PROVIDER_ORDER, "groq,gemini");
+  assert.equal(production.vars.MARK_AI_MODEL, "openai/gpt-oss-20b");
+  const prodDb = production.d1_databases.find(binding => binding.binding === "DB");
+  assert.equal(prodDb.database_name, "mark-ai-memory");
+  assert.equal(prodDb.database_id, "20465505-5179-44ca-89db-b84abe530a10");
+  assert.notEqual(prodDb.migrations_dir, "migrations/staging");
+  assert.equal(staging.name, "mark-ai-agent-staging");
+  const stageDb = staging.d1_databases.find(binding => binding.binding === "DB");
+  assert.equal(stageDb.database_name, "mark-ai-memory-staging");
+  assert.equal(stageDb.database_id, "3054ae1f-b0d5-492f-90da-dfb1e25eea8b");
+  assert.equal(stageDb.migrations_dir, "migrations/staging");
+  assert.notEqual(prodDb.database_id, stageDb.database_id);
 });
 
 test("provider recovery on next request returns to Gemini without enabling Claude", async (t) => {
