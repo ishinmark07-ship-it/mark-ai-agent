@@ -79,6 +79,21 @@ test("unauthenticated chat cannot read or create private tasks", async () => {
   assert.match(data.reply, /Standalone Mode/);
 });
 
+test("unauthenticated chat cannot load private task context", async () => {
+  let databaseCalls = 0;
+  const db = { prepare() { databaseCalls++; throw new Error("Private task database must not be accessed."); } };
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "What are my tasks?" }] }] })
+  }), { DB: db, MARK_MEMORY_TOKEN: "test-private-key" });
+  assert.equal(response.status, 200);
+  assert.equal(databaseCalls, 0);
+  const data = await response.json();
+  assert.equal(data.provider, "STANDALONE");
+  assert.match(data.reply, /Standalone Mode/);
+});
+
 test("Gemini can answer without a Groq secret", async (t) => {
   let calledUrl = "";
   t.mock.method(globalThis, "fetch", async (url) => {
