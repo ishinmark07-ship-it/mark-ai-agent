@@ -284,10 +284,20 @@ export default {
     const body = await request.json();
     const contents = Array.isArray(body.contents) ? body.contents.slice(-16) : [];
     if (!contents.length) return Response.json({ error: "Please enter a message." }, { status: 400 });
-    const clean = contents.map(item => ({
+    const clean = contents.slice(-10).map(item => ({
      role: item.role === "model" ? "model" : "user",
-     parts: [{ text: String(item.parts?.[0]?.text || "").slice(0, 8000) }]
+     parts: [{ text: String(item.parts?.[0]?.text || "").slice(-2000) }]
     })).filter(item => item.parts[0].text);
+    // Keep the newest conversation context within a predictable token budget.
+    // This prevents long chat histories from exhausting Groq's per-minute TPM limit.
+    let remainingHistoryChars = 7000;
+    const boundedConversation = [];
+    for (let i = clean.length - 1; i >= 0 && remainingHistoryChars > 0; i--) {
+     const item = clean[i];
+     const text = item.parts[0].text.slice(-remainingHistoryChars);
+     boundedConversation.unshift({ role: item.role, parts: [{ text }] });
+     remainingHistoryChars -= text.length;
+    }
     let savedMemories = [];
     let savedTasks = [];
     let taskActionReply = "";
@@ -433,9 +443,9 @@ export default {
      if (content.length > 18000) content = content.slice(0,18000) + "\n[File truncated at 18,000 characters. Use start_line and end_line for a focused section.]";
      return { repository, path:payload.path, sha:payload.sha, content };
     }
-    const conversation = clean.map(item => ({
+    const conversation = boundedConversation.map(item => ({
      role: item.role === "model" ? "assistant" : "user",
-     content: item.parts.map(part => part.text || "").join("").slice(0,8000)
+     content: item.parts.map(part => part.text || "").join("")
     }));
     const toolsAvailable = !!(env.GITHUB_TOKEN && githubAllowedRepos.length);
     const systemText = baseInstructions + memoryInstructions + taskInstructions + (toolsAvailable
@@ -464,7 +474,7 @@ export default {
       model: model,
       messages: [{ role: "system", content: systemText }, ...conversation],
       temperature: 0.4,
-      max_completion_tokens: 1400,
+      max_completion_tokens: 1000,
       ...(providerTools.length ? { tools: providerTools, tool_choice: "auto" } : {})
      };
      const requestController = new AbortController();
@@ -534,7 +544,7 @@ export default {
         model: model,
         messages: [{ role: "system", content: systemText + "\n\nRECOVERY MODE: Answer the user's latest request directly in plain text. Do not call tools or claim external actions." }, ...conversation],
         temperature: 0.3,
-        max_completion_tokens: 900
+        max_completion_tokens: 650
        }),
        signal: recoveryController.signal
       });
