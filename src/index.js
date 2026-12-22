@@ -474,7 +474,7 @@ export default {
       requestedTools.add("read_project_file");
       requestedTools.add("search_project_file");
      }
-     if (/propos(?:e|al)|patch|\b(edit|modify|change|replace|update)\b/i.test(githubIntentText)) requestedTools.add("propose_project_file_patch");
+     if (/propos(?:e|al)|patch|\b(edit|modify|change|replace|update)\b/i.test(githubIntentText)) { requestedTools.add("read_project_file"); requestedTools.add("propose_project_file_patch"); }
      if (!requestedTools.size) for (const name of ["list_project_files","read_project_file","search_project_file","propose_project_file_patch"]) requestedTools.add(name);
     }
     const providerTools = toolsAvailable ? githubTools.flatMap(group => (group.functionDeclarations || []).filter(fn => requestedTools.has(fn.name)).map(fn => ({
