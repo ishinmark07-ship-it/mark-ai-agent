@@ -519,12 +519,13 @@ export default {
      return messages;
     };
     async function callProvider(provider, history, includeTools=true) {
-     const cfg=providerConfig[provider], controller=new AbortController(), timer=setTimeout(()=>controller.abort(),45000);
+     const cfg=providerConfig[provider];
      const modelCandidates=provider==="gemini"?[...new Set([cfg.model,"gemini-3.5-flash-lite","gemini-3.1-flash-lite"])]:[cfg.model];
      let lastFailure=null;
-     try {
-      for(const modelToUse of modelCandidates){
-       const providerSystemText=systemText+"\n\nMODEL IDENTITY: The active provider is "+provider.toUpperCase()+" and the exact model ID for this response is "+modelToUse+". If asked what model or company powers you, report this provider and model accurately. Do not claim to be GPT-4, ChatGPT, or an OpenAI model unless the configured model ID explicitly identifies that model.";
+     for(const modelToUse of modelCandidates){
+      const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
+      const providerSystemText=systemText+"\n\nMODEL IDENTITY: The active provider is "+provider.toUpperCase()+" and the exact model ID for this response is "+modelToUse+". If asked what model or company powers you, report this provider and model accurately. Do not claim to be GPT-4, ChatGPT, or an OpenAI model unless the configured model ID explicitly identifies that model.";
+      try {
        let response, payload;
        if(provider==="claude"){
         const tools=includeTools?providerTools.map(t=>({name:t.function.name,description:t.function.description,input_schema:t.function.parameters})): [];
@@ -550,11 +551,13 @@ export default {
        const message=data.choices?.[0]?.message;
        if(!message) return {ok:false,status:502,error:"model "+modelToUse+": Provider returned no message content."};
        return {ok:true,provider,model:modelToUse,message};
-      }
-      return lastFailure||{ok:false,status:503,error:"No Gemini model candidate succeeded."};
-     } catch(error) {
-      return {ok:false,status:error?.name==="AbortError"?504:503,error:error?.name==="AbortError"?"Request timed out after 45 seconds.":(error?.message||"Network request failed.")};
-     } finally {clearTimeout(timer);}
+      } catch(error) {
+       lastFailure={ok:false,status:error?.name==="AbortError"?504:503,error:"model "+modelToUse+": "+(error?.name==="AbortError"?"Request timed out after 15 seconds.":(error?.message||"Network request failed."))};
+       if(provider==="gemini"&&error?.name==="AbortError"&&modelToUse!==modelCandidates[modelCandidates.length-1]) continue;
+       return lastFailure;
+      } finally {clearTimeout(timer);}
+     }
+     return lastFailure||{ok:false,status:503,error:"No provider model candidate succeeded."};
     }
     let activeProvider=configuredProviders[0], activeModel=providerConfig[configuredProviders[0]].model, finalText="", reply="", providerFailures=[], toolExecutionStarted=false;
     const toolResultsForRecovery=[];
