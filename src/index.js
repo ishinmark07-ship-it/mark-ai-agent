@@ -81,7 +81,7 @@ const approveMatch=message.match(/^APPROVE CHANGE ([a-f0-9-]{36})$/i);
 if(approveMatch){if(!memoryToken)throw new Error('Tap Memory key first and enter your private access key before approving a code change.');const approvalResponse=await fetch('/api/changes/approve',{method:'POST',headers:{'Content-Type':'application/json','x-mark-memory-token':memoryToken},body:JSON.stringify({id:approveMatch[1]}),signal:controller.signal,cache:'no-store'});const approvalData=await approvalResponse.json();if(!approvalResponse.ok)throw new Error(approvalData.error||'Could not apply the approved change.');const approvalReply=approvalData.reply||'Approved change saved to a separate GitHub branch.';waiting.textContent=approvalReply;history.push({role:'model',parts:[{text:approvalReply}]});history=history.slice(-16);saveHistory();return;}
 const invalidApproveMatch=message.match(/^APPROVE CHANGE(?:\s+(.+))?$/i);
 if(invalidApproveMatch){throw new Error('This is not a valid MARK AI proposal ID. A real proposal ID is a 36-character UUID returned by the proposal tool. No approval request was sent and no files were changed. Ask MARK AI to create a real stored proposal, then use its exact approval command.');}
-const headers={'Content-Type':'application/json'};if(memoryToken)headers['x-mark-memory-token']=memoryToken;const response=await fetch('/api/chat',{method:'POST',headers,body:JSON.stringify({contents:history.slice(-16)}),signal:controller.signal,cache:'no-store'});const raw=await response.text();let data={};try{data=JSON.parse(raw)}catch{throw new Error('Server returned an unreadable response (HTTP '+response.status+'). Check Cloudflare deployment.')}if(!response.ok)throw new Error((data.error||'Request failed')+' (HTTP '+response.status+')');const answer=data.reply||'The AI returned an empty response.';const providerLabel=data.provider?String(data.provider).toUpperCase():'';const modelLabel=data.model?' [Model: '+String(data.model).slice(0,80)+']':'';const fallbackInfo=Array.isArray(data.providerFallback)&&data.providerFallback.length?'\\n\\n[Provider fallback: '+data.providerFallback.map(x=>String(x).slice(0,260)).join(' | ')+']':'';const diagnosticInfo=data.providerDiagnostics?'\\n\\n[Provider setup: order='+String(data.providerDiagnostics.order||'unknown')+'; Gemini key='+(data.providerDiagnostics.geminiConfigured?'present':'missing')+'; Gemini enabled='+(data.providerDiagnostics.geminiEnabled?'yes':'no')+']':'';waiting.textContent=answer+(providerLabel?'\\n\\n[Provider: '+providerLabel+modelLabel+']':'')+fallbackInfo+diagnosticInfo;history.push({role:'model',parts:[{text:answer}]});history=history.slice(-16);saveHistory();}catch(err){waiting.textContent=err.name==='AbortError'?'MARK AI took too long to respond. Please try again in a moment.':'MARK AI error: '+err.message;}finally{clearTimeout(timer);send.disabled=false;input.focus();chat.scrollTop=chat.scrollHeight;}}
+const headers={'Content-Type':'application/json'};if(memoryToken)headers['x-mark-memory-token']=memoryToken;const requestStartedAt=performance.now();const response=await fetch('/api/chat',{method:'POST',headers,body:JSON.stringify({contents:history.slice(-16)}),signal:controller.signal,cache:'no-store'});const raw=await response.text();let data={};try{data=JSON.parse(raw)}catch{throw new Error('Server returned an unreadable response (HTTP '+response.status+'). Check Cloudflare deployment.')}if(!response.ok)throw new Error((data.error||'Request failed')+' (HTTP '+response.status+')');const answer=data.reply||'The AI returned an empty response.';const roundTripMs=Math.round(performance.now()-requestStartedAt);const providerLabel=data.provider?String(data.provider).toUpperCase():'';const modelLabel=data.model?' [Model: '+String(data.model).slice(0,80)+']':'';const fallbackInfo=Array.isArray(data.providerFallback)&&data.providerFallback.length?'\\n\\n[Provider fallback: '+data.providerFallback.map(x=>String(x).slice(0,260)).join(' | ')+']':'';const diagnosticInfo=data.providerDiagnostics?'\\n\\n[Provider setup: order='+String(data.providerDiagnostics.order||'unknown')+'; Gemini key='+(data.providerDiagnostics.geminiConfigured?'present':'missing')+'; Gemini enabled='+(data.providerDiagnostics.geminiEnabled?'yes':'no')+']':'';waiting.textContent=answer+(providerLabel?'\\n\\n[Provider: '+providerLabel+modelLabel+']':'')+fallbackInfo+diagnosticInfo+'\\n\\n[Timing: total '+roundTripMs+'ms; server '+String(data.serverTimeMs||'n/a')+'ms; model '+String(data.providerElapsedMs||'n/a')+'ms]';history.push({role:'model',parts:[{text:answer}]});history=history.slice(-16);saveHistory();}catch(err){waiting.textContent=err.name==='AbortError'?'MARK AI took too long to respond. Please try again in a moment.':'MARK AI error: '+err.message;}finally{clearTimeout(timer);send.disabled=false;input.focus();chat.scrollTop=chat.scrollHeight;}}
 form.addEventListener('submit',e=>{e.preventDefault();submitMessage()});input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();submitMessage()}});
 </script></body></html>`;
 
@@ -488,7 +488,7 @@ export default {
     const allowedToolNames = new Set(["list_project_files","read_project_file","search_project_file","propose_project_file_patch"]);
     const providerOrder = String(env.MARK_AI_PROVIDER_ORDER || "gemini,groq").split(",").map(x=>x.trim().toLowerCase()).filter(x=>["gemini","claude","groq"].includes(x));
     const providerConfig = {
-     gemini: { key:env.GEMINI_API_KEY, model:String(env.GEMINI_MODEL || "gemini-3.8-flash"), label:"Gemini" },
+     gemini: { key:env.GEMINI_API_KEY, model:String(env.GEMINI_MODEL || "gemini-3.5-flash-lite"), label:"Gemini" },
      claude: { key:env.ANTHROPIC_API_KEY, model:String(env.ANTHROPIC_MODEL || ""), label:"Claude" },
      groq: { key:env.GROQ_API_KEY, model:String(env.MARK_AI_MODEL || MODEL_DEFAULT), label:"Groq" }
     };
@@ -521,8 +521,9 @@ export default {
      return messages;
     };
     async function callProvider(provider, history, includeTools=true) {
+     const providerStartedAt=performance.now();
      const cfg=providerConfig[provider];
-     const modelCandidates=provider==="gemini"?[...new Set([cfg.model,"gemini-3.5-flash-lite","gemini-3.1-flash-lite"])]:[cfg.model];
+     const modelCandidates=provider==="gemini"?[...new Set([cfg.model,"gemini-3.1-flash-lite"])]:[cfg.model];
      let lastFailure=null;
      for(const modelToUse of modelCandidates){
       const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),15000);
@@ -548,11 +549,11 @@ export default {
         const blocks=Array.isArray(data.content)?data.content:[];
         const text=blocks.filter(x=>x.type==="text").map(x=>x.text||"").join("").trim();
         const calls=blocks.filter(x=>x.type==="tool_use").map(x=>({id:x.id,type:"function",function:{name:x.name,arguments:JSON.stringify(x.input||{})}}));
-        return {ok:true,provider,model:modelToUse,message:{content:text||null,tool_calls:calls},stop_reason:data.stop_reason};
+        return {ok:true,provider,model:modelToUse,elapsedMs:Math.round(performance.now()-providerStartedAt),message:{content:text||null,tool_calls:calls},stop_reason:data.stop_reason};
        }
        const message=data.choices?.[0]?.message;
        if(!message) return {ok:false,status:502,error:"model "+modelToUse+": Provider returned no message content."};
-       return {ok:true,provider,model:modelToUse,message};
+       return {ok:true,provider,model:modelToUse,elapsedMs:Math.round(performance.now()-providerStartedAt),message};
       } catch(error) {
        lastFailure={ok:false,status:error?.name==="AbortError"?504:503,error:"model "+modelToUse+": "+(error?.name==="AbortError"?"Request timed out after 15 seconds.":(error?.message||"Network request failed."))};
        if(provider==="gemini"&&error?.name==="AbortError"&&modelToUse!==modelCandidates[modelCandidates.length-1]) continue;
@@ -561,14 +562,14 @@ export default {
      }
      return lastFailure||{ok:false,status:503,error:"No provider model candidate succeeded."};
     }
-    let activeProvider=configuredProviders[0], activeModel=providerConfig[configuredProviders[0]].model, finalText="", reply="", providerFailures=[], toolExecutionStarted=false;
+    let activeProvider=configuredProviders[0], activeModel=providerConfig[configuredProviders[0]].model, finalText="", reply="", providerFailures=[], toolExecutionStarted=false, providerElapsedMs=0, requestStartedAt=performance.now();
     const toolResultsForRecovery=[];
     for(let round=0;round<2;round++){
      let result=null;
      const candidates=toolExecutionStarted?[activeProvider]:[activeProvider,...configuredProviders.filter(x=>x!==activeProvider)];
      for(const candidate of candidates){
       result=await callProvider(candidate,conversation,true);
-      if(result.ok){activeProvider=candidate;activeModel=result.model||providerConfig[candidate].model;break;}
+      if(result.ok){providerElapsedMs+=result.elapsedMs||0;activeProvider=candidate;activeModel=result.model||providerConfig[candidate].model;break;}
       providerFailures.push(candidate+" HTTP "+result.status+": "+result.error);
      }
      if(!result?.ok){
@@ -605,7 +606,7 @@ export default {
      }
     }
     if(!reply)return Response.json({error:"No provider produced a final answer. "+providerFailures.slice(-3).join(" | ")},{status:502});
-    return Response.json({reply,provider:activeProvider,model:activeModel,providerFallback:providerFailures.slice(-3).map(x=>String(x).slice(0,300)),providerDiagnostics:{order:providerOrder.join(","),geminiConfigured:!!providerConfig.gemini.key,geminiEnabled:configuredProviders.includes("gemini")}});
+    return Response.json({reply,provider:activeProvider,model:activeModel,providerElapsedMs,serverTimeMs:Math.round(performance.now()-requestStartedAt),providerFallback:providerFailures.slice(-3).map(x=>String(x).slice(0,300)),providerDiagnostics:{order:providerOrder.join(","),geminiConfigured:!!providerConfig.gemini.key,geminiEnabled:configuredProviders.includes("gemini")}});
    } catch (error) {
     return Response.json({ error: "Unable to process the request. " + (error?.message || "") }, { status: 400 });
    }
