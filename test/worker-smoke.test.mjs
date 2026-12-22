@@ -42,6 +42,28 @@ test("chat enters Standalone Mode when no AI provider secrets are configured", a
   assert.match(data.reply, /Standalone Mode/);
 });
 
+test("local task creation still returns its saved result without AI providers", async () => {
+  const db = {
+    prepare() {
+      const statement = {
+        bind() { return this; },
+        run: async () => ({ meta: { last_row_id: 7 } }),
+        all: async () => ({ results: [] })
+      };
+      return statement;
+    }
+  };
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "add task: Test offline task" }] }] })
+  }), { DB: db });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.provider, "LOCAL");
+  assert.match(data.reply, /Task #7 was automatically saved/);
+});
+
 test("Gemini can answer without a Groq secret", async (t) => {
   let calledUrl = "";
   t.mock.method(globalThis, "fetch", async (url) => {
