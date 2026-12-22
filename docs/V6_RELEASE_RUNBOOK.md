@@ -21,3 +21,23 @@ The currently deployed V5 Worker `mark-ai-agent` and its `main` branch are not m
 
 ## Known scope
 Physical Android device testing and production-specific configuration/rollback snapshot must be verified before public launch. A production release cannot be inferred from staging CI success.
+
+## Staging verification record — December 22, 2026 (Asia/Manila)
+Validation was performed on the deployed staging revision `21e825c2ce5c980683becdf716ff463bdb893fd3` (release candidate `29fd8bbfd524230c7d0c44e3fda2247bc6f346f5` plus a temporary, restricted diagnostic route). The diagnostic used the same Worker handler with only per-request test overrides. No existing key values were changed or displayed.
+
+| Test | Result |
+|---|---|
+| Live primary provider | PASS — Gemini `gemini-3.5-flash-lite`, HTTP 200 |
+| Forced primary authentication failure | PASS — Gemini HTTP 400, real Groq `openai/gpt-oss-20b` response HTTP 200 |
+| Forced failures of both providers | PASS — Gemini HTTP 400, Groq HTTP 401, Standalone returned HTTP 200 |
+| Next-request provider recovery | PASS — real Gemini response HTTP 200 |
+| Live authenticated memory write/read | PASS — unique synthetic fixture saved and read via separate handler requests |
+| Live task create/read/update | PASS — local task command succeeded with AI disabled; saved status updated and re-read |
+| Synthetic test records | PASS — cleaned by exact unique fixture values; absence confirmed |
+| Live authorized repository read | PASS — exact known first comment from `scripts/verify-staging.mjs` returned |
+| Wrong key live browser test | PASS — masked access dialog rejected a synthetic invalid key |
+| Automated suite | PASS — 33 tests (including SQLite reopen, security and mocked review branch write) |
+| Desktop live interface | PASS — chat entry, masked private key dialog, controls rendered; no horizontal overflow at observed desktop viewport |
+| Physical Android | Pending — requires real-device confirmation |
+
+The temporary diagnostic secret was deleted from the isolated staging Worker after the tests. This release removes all temporary diagnostic route code. The original five encrypted secrets and D1 staging binding were retained. GitHub change application was tested through a mock; no live branch write or production deployment was performed. Physical Android testing and production-specific backup/rollback checkpoint remain pending.
