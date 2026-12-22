@@ -278,8 +278,6 @@ export default {
    } catch (error) { return Response.json({ error: "Could not apply approved change: " + (error?.message || "unknown error") }, { status: 500 }); }
   }
   if (request.method === "POST" && url.pathname === "/api/chat") {
-   if (!env.GROQ_API_KEY) return Response.json({ error: "Server setup incomplete: GROQ_API_KEY secret is missing. Add it to the staging Worker secrets." }, { status: 500 });
-    const model = String(env.MARK_AI_MODEL || MODEL_DEFAULT).trim() || MODEL_DEFAULT;
    try {
     const body = await request.json();
     const contents = Array.isArray(body.contents) ? body.contents.slice(-16) : [];
