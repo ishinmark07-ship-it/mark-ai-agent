@@ -1,26 +1,19 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "mark-ai-agent-staging",
+  "name": "mark-ai-agent",
   "main": "src/index.js",
   "compatibility_date": "2026-12-20",
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "mark-ai-memory-staging",
-      "database_id": "3054ae1f-b0d5-492f-90da-dfb1e25eea8b",
-      "migrations_dir": "migrations/staging"
+      "database_name": "mark-ai-memory",
+      "database_id": "20465505-5179-44ca-89db-b84abe530a10"
     }
   ],
-  "previews": {
-    "d1_databases": [
-      {
-        "binding": "DB",
-        "database_id": "3054ae1f-b0d5-492f-90da-dfb1e25eea8b"
-      }
-    ]
-  },
   "vars": {
     "GITHUB_ALLOWED_REPOS": "ishinmark07-ship-it/mark-ai-agent",
+    "MARK_AI_MODEL": "openai/gpt-oss-20b",
+    "MARK_AI_PROVIDER_ORDER": "groq,gemini",
     "MARK_AI_REQUIRE_ACCESS": "true"
   }
 }
