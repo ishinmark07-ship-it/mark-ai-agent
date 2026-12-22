@@ -1,3 +1,4 @@
+import { runReleaseProbe } from "./release-probe.js";
 const MODEL_DEFAULT = "openai/gpt-oss-20b";
 
 const json = (data, options = {}) => Response.json(data, {
@@ -121,9 +122,10 @@ const headers={'Content-Type':'application/json'};if(memoryToken)headers['x-mark
 form.addEventListener('submit',e=>{e.preventDefault();submitMessage()});input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submitMessage()}});
 </script></body></html>`;
 
-export default {
+const worker = {
  async fetch(request, env) {
   const url = new URL(request.url);
+  if (url.pathname === "/__release_probe" || url.pathname.startsWith("/__release_probe/")) return runReleaseProbe(request, env, (req, bindings) => worker.fetch(req, bindings));
   if (request.method === "GET" && url.pathname === "/health") {
    return json({ status: "online", agent: "MARK AI" });
   }
@@ -665,3 +667,4 @@ export default {
   return new Response("Not found", { status: 404 });
  }
 };
+export default worker;
