@@ -1,4 +1,4 @@
-const MODEL_DEFAULT = "openrouter/free";
+const MODEL_DEFAULT = "openai/gpt-oss-20b";
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -271,7 +271,7 @@ export default {
    } catch (error) { return Response.json({ error: "Could not apply approved change: " + (error?.message || "unknown error") }, { status: 500 }); }
   }
   if (request.method === "POST" && url.pathname === "/api/chat") {
-   if (!env.OPENROUTER_API_KEY) return Response.json({ error: "Server setup incomplete: OPENROUTER_API_KEY secret is missing." }, { status: 500 });
+   if (!env.GROQ_API_KEY) return Response.json({ error: "Server setup incomplete: GROQ_API_KEY secret is missing. Add it to the staging Worker secrets." }, { status: 500 });
     const model = String(env.MARK_AI_MODEL || MODEL_DEFAULT).trim() || MODEL_DEFAULT;
    try {
     const body = await request.json();
@@ -463,15 +463,15 @@ export default {
      const requestController = new AbortController();
      const requestTimer = setTimeout(() => requestController.abort(), 45000);
      try {
-      result = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      result = await fetch("https://api.groq.com/openai/v1/chat/completions", {
        method: "POST",
-       headers: { "content-type": "application/json", "authorization": "Bearer " + env.OPENROUTER_API_KEY },
+       headers: { "content-type": "application/json", "authorization": "Bearer " + env.GROQ_API_KEY },
        body: JSON.stringify(requestBody),
        signal: requestController.signal
       });
      } catch (fetchError) {
       if (fetchError.name === "AbortError") {
-       return Response.json({ error: "OpenRouter request timed out after 45 seconds. Please try again." }, { status: 504 });
+       return Response.json({ error: "Groq request timed out after 45 seconds. Please try again." }, { status: 504 });
       }
       throw fetchError;
      } finally { clearTimeout(requestTimer); }
@@ -479,13 +479,13 @@ export default {
      data = {};
      try { data = JSON.parse(raw); } catch {}
      if (!result.ok) {
-      const providerMessage = data.error?.message || raw.slice(0,400) || "OpenRouter request failed.";
+      const providerMessage = data.error?.message || raw.slice(0,400) || "Groq request failed.";
       const status = [400,401,402,403,404,413,422,429,500,502,503,504].includes(result.status) ? result.status : 502;
-      return Response.json({ error: "OpenRouter request failed (HTTP " + result.status + "): " + providerMessage }, { status });
+      return Response.json({ error: "Groq request failed (HTTP " + result.status + "): " + providerMessage }, { status });
      }
      const message = data.choices?.[0]?.message;
      if (!message) {
-      return Response.json({ error: "OpenRouter returned an empty response. Please retry." }, { status: 502 });
+      return Response.json({ error: "Groq returned an empty response. Please retry." }, { status: 502 });
      }
      const calls = Array.isArray(message.tool_calls) ? message.tool_calls : [];
      if (!calls.length) {
@@ -520,9 +520,9 @@ export default {
      const recoveryController = new AbortController();
      const recoveryTimer = setTimeout(() => recoveryController.abort(), 20000);
      try {
-      const recoveryResponse = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      const recoveryResponse = await fetch("https://api.groq.com/openai/v1/chat/completions", {
        method: "POST",
-       headers: { "content-type": "application/json", "authorization": "Bearer " + env.OPENROUTER_API_KEY },
+       headers: { "content-type": "application/json", "authorization": "Bearer " + env.GROQ_API_KEY },
        body: JSON.stringify({
         model: model,
         messages: [{ role: "system", content: systemText + "\n\nRECOVERY MODE: Answer the user's latest request directly in plain text. Do not call tools or claim external actions." }, ...conversation],
@@ -542,7 +542,7 @@ export default {
      } finally { clearTimeout(recoveryTimer); }
     }
     if (!reply) {
-     return Response.json({ error: "MARK AI received no final text from the selected free model. Try again shortly; free-model availability can vary." }, { status: 502 });
+     return Response.json({ error: "MARK AI received no final text from Groq. Please retry; if the problem continues, check the Groq API key, model access, and rate limits." }, { status: 502 });
     }
     return Response.json({ reply });
    } catch (error) {
