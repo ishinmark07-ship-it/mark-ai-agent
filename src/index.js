@@ -519,7 +519,8 @@ export default {
      return messages;
     };
     async function callProvider(provider, history, includeTools=true) {
-     const cfg=providerConfig[provider], controller=new AbortController(), timer=setTimeout(()=>controller.abort(),45000);\n     const providerSystemText=systemText+"\\n\\nMODEL IDENTITY: The active provider is "+provider.toUpperCase()+" and the exact configured model ID is "+cfg.model+". If asked what model or company powers you, report this provider and model accurately. Do not claim to be GPT-4, ChatGPT, or an OpenAI model unless the configured model ID explicitly identifies that model.";
+     const cfg=providerConfig[provider], controller=new AbortController(), timer=setTimeout(()=>controller.abort(),45000);
+     const providerSystemText=systemText+"\n\nMODEL IDENTITY: The active provider is "+provider.toUpperCase()+" and the exact configured model ID is "+cfg.model+". If asked what model or company powers you, report this provider and model accurately. Do not claim to be GPT-4, ChatGPT, or an OpenAI model unless the configured model ID explicitly identifies that model.";
      try {
       let response, payload;
       if(provider==="claude"){
