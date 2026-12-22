@@ -468,8 +468,8 @@ export default {
     const githubIntentText = clean.slice(-2).map(item => item.parts[0].text).join("\n");
     const githubIntent = /github|repository|\brepo\b|branch|pull request|\bpr\b|readme|src\/|project file|code change|propos(?:e|al)|patch|commit|file lines?/i.test(githubIntentText);
     const requestedTools = new Set();
-    const explicitProposalWrite = (/\b(?:create|make|generate|draft|prepare|submit)\b.{0,60}\b(?:proposal|patch|change request|code change)\b|\b(?:propose|patch|edit|modify|replace|update)\b.{0,60}\b(?:file|code|source|project|repository|repo)\b/i.test(githubIntentText))
-     && !/\b(?:do not|don\x27t|dont|never|without|not)\b.{0,40}\b(?:create|make|generate|draft|submit|apply|approve)\b/i.test(githubIntentText);
+    const explicitProposalWrite = (/\b(?:create|make|generate|draft|prepare|submit)\b.{0,60}\b(?:proposal|patch|change request|code change)\b|\b(?:propose|patch|edit|modify|replace|update)\b.{0,60}\b(?:file|code|source|project|repository|repo|patch)\b/i.test(githubIntentText))
+     && !/\b(?:do not|don\x27t|dont|never|without|not)\b.{0,40}\b(?:create|make|generate|draft|submit|propose|patch)\b/i.test(githubIntentText);
     if (toolsAvailable && githubIntent) {
      if (/\b(list|browse|directory|folder|contents)\b|list files/i.test(githubIntentText)) requestedTools.add("list_project_files");
      if (/\b(read|open|inspect|review|summari[sz]e|show|lines?|source|file|explain|describe)\b/i.test(githubIntentText)) {
