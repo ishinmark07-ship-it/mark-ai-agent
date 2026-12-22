@@ -66,6 +66,38 @@ test("local task creation still returns its saved result without AI providers wh
   assert.match(data.reply, /Task #7 was automatically saved/);
 });
 
+test("authenticated local task creation returns its saved result when all configured providers fail", async (t) => {
+  const db = {
+    prepare() {
+      const statement = {
+        bind() { return this; },
+        run: async () => ({ meta: { last_row_id: 11 } }),
+        all: async () => ({ results: [] })
+      };
+      return statement;
+    }
+  };
+  t.mock.method(globalThis, "fetch", async () => new Response(JSON.stringify({
+    error: { message: "simulated provider outage" }
+  }), { status: 503, headers: { "content-type": "application/json" } }));
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-mark-memory-token": "test-private-key" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "add task: Save offline when providers fail" }] }] })
+  }), {
+    DB: db,
+    MARK_MEMORY_TOKEN: "test-private-key",
+    GEMINI_API_KEY: "test-gemini-key",
+    GROQ_API_KEY: "test-groq-key"
+  });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.provider, "LOCAL");
+  assert.equal(data.mode, "standalone");
+  assert.match(data.reply, /Task #11 was automatically saved/);
+  assert.equal(data.providerFallback.length, 3);
+});
+
 test("unauthenticated chat cannot read or create private tasks", async () => {
   let databaseCalls = 0;
   const db = { prepare() { databaseCalls++; throw new Error("Private task database must not be accessed."); } };
