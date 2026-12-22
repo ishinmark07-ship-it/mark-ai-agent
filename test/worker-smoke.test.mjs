@@ -2,7 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import vm from "node:vm";
 import { readFileSync } from "node:fs";
-import worker from "../src/index.js";
+import productionWorker from "../src/index.js";
+// Legacy provider-unit tests exercise the explicit guest-development mode. Release tests cover fail-closed defaults.
+const worker = {fetch: (request, env) => productionWorker.fetch(request, {MARK_AI_REQUIRE_ACCESS:"false", ...env})};
 
 const request = (path, init = {}) => new Request(`https://mark-ai-agent.test${path}`, init);
 
@@ -68,7 +70,7 @@ test("local task creation still returns its saved result without AI providers wh
   assert.match(data.reply, /Task #7 was automatically saved/);
 });
 
-test("authenticated local task creation returns its saved result when all configured providers fail", async (t) => {
+test("authenticated local task creation skips unavailable providers and returns its saved result", async (t) => {
   const db = {
     prepare() {
       const statement = {
@@ -95,9 +97,9 @@ test("authenticated local task creation returns its saved result when all config
   assert.equal(response.status, 200);
   const data = await response.json();
   assert.equal(data.provider, "LOCAL");
-  assert.equal(data.mode, "standalone");
+  assert.equal(data.mode, "local");
   assert.match(data.reply, /Task #11 was automatically saved/);
-  assert.equal(data.providerFallback.length, 2); // One summarized failure per provider; Gemini's model retry is internal.
+  assert.deepEqual(data.providerFallback, []);
 });
 
 test("unauthenticated chat cannot read or create private tasks", async () => {
@@ -236,7 +238,7 @@ test("chat rejects malformed JSON with a controlled error response", async () =>
     body: "{not-json"
   }), { GROQ_API_KEY: "test-key" });
   assert.equal(response.status, 400);
-  assert.match((await response.json()).error, /Unable to process the request/);
+  assert.match((await response.json()).error, /valid JSON object/);
 });
 
 const chatRequest = (text, token) => request("/api/chat", {
@@ -269,8 +271,8 @@ test("read-only tool result survives Gemini failure after execution via Groq tex
     assert.match(payload.messages.at(-1).content, /Verified project README/);
     return modelReply({role:"assistant",content:"Verified project README"});
   });
-  const response = await worker.fetch(chatRequest("Read README.md in GitHub repository owner/repo"), {
-    GEMINI_API_KEY:"test", GROQ_API_KEY:"test", GITHUB_TOKEN:"test", GITHUB_ALLOWED_REPOS:"owner/repo"
+  const response = await worker.fetch(chatRequest("Read README.md in GitHub repository owner/repo","key"), {
+    GEMINI_API_KEY:"test", GROQ_API_KEY:"test", GITHUB_TOKEN:"test", GITHUB_ALLOWED_REPOS:"owner/repo", MARK_MEMORY_TOKEN:"key"
   });
   const data = await response.json();
   assert.equal(data.provider,"groq");
@@ -335,6 +337,7 @@ test("both staging configs isolate Worker, database, migrations and repository a
     const config = JSON.parse(readFileSync(new URL("../" + name, import.meta.url), "utf8"));
     assert.equal(config.name, "mark-ai-agent-staging");
     assert.equal(config.vars.GITHUB_ALLOWED_REPOS, "ishinmark07-ship-it/mark-ai-agent");
+    assert.equal(config.vars.MARK_AI_REQUIRE_ACCESS, "true");
     const db = config.d1_databases.find(binding => binding.binding === "DB");
     assert.equal(db.database_name, "mark-ai-memory-staging");
     assert.equal(db.database_id, "3054ae1f-b0d5-492f-90da-dfb1e25eea8b");
@@ -371,8 +374,8 @@ test("GitHub read tool rejects an unallowlisted repository without contacting Gi
     assert.match(payload.messages.at(-1).content,/not in the approved/);
     return modelReply({role:"assistant",content:"Repository not allowed."});
   });
-  const response=await worker.fetch(chatRequest("Read README.md in GitHub repository outside/repo"),{
-    GROQ_API_KEY:"test",GITHUB_TOKEN:"test",GITHUB_ALLOWED_REPOS:"owner/repo"
+  const response=await worker.fetch(chatRequest("Read README.md in GitHub repository outside/repo","key"),{
+    GROQ_API_KEY:"test",GITHUB_TOKEN:"test",GITHUB_ALLOWED_REPOS:"owner/repo",MARK_MEMORY_TOKEN:"key"
   });
   assert.equal((await response.json()).reply,"Repository not allowed.");
   assert.equal(githubCalls,0);

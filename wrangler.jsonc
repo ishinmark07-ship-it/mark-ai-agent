@@ -20,6 +20,7 @@
     ]
   },
   "vars": {
-    "GITHUB_ALLOWED_REPOS": "ishinmark07-ship-it/mark-ai-agent"
+    "GITHUB_ALLOWED_REPOS": "ishinmark07-ship-it/mark-ai-agent",
+    "MARK_AI_REQUIRE_ACCESS": "true"
   }
 }

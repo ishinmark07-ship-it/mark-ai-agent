@@ -32,6 +32,8 @@ Never put API keys or tokens in this repository, browser code, or chat messages.
 - Wrangler config: `wrangler.staging.jsonc`
 - Deploy command: `npx wrangler deploy --config wrangler.staging.jsonc`
 
+MARK AI is a private personal assistant. Chat and GitHub access require the existing `MARK_MEMORY_TOKEN` access key by default. Use the Memory key control to unlock chat; private conversation history is tab-scoped, while saved tasks and memories remain in D1. Keep `MARK_AI_REQUIRE_ACCESS=true` on deployed Workers.
+
 Keep staging and production secrets and D1 databases separate. The SQL files under `migrations/staging/` are staging-only; do not apply them to the production database. Staging previews are for testing only.
 
 ## Production deployment safety
@@ -64,7 +66,7 @@ Keep the GitHub token restricted to only the repositories MARK AI needs. Do not 
 
 GitHub Actions validates Worker JavaScript syntax, runs the Node.js smoke tests, and performs Wrangler dry-run builds for the default and explicit staging configurations on this branch. Both target the isolated staging Worker; the production main branch is separate.
 
-The smoke tests cover:
+The smoke and release-readiness tests cover:
 - Health and homepage responses.
 - Missing-provider Standalone Mode.
 - Gemini-only operation.
@@ -81,3 +83,5 @@ node scripts/verify-staging.mjs
 ```
 
 This read-only command compares the live staging homepage byte-for-byte with the checked-out Worker source. A mismatch blocks deployment verification; a match confirms the homepage only, not backend commit identity. No credentials are required. Keep the Cloudflare deployment source on the staging branch, and advance that branch only after reviewing the desired V6 changes. Never merge to or deploy production as part of this process.
+
+See [the V6 release runbook](docs/V6_RELEASE_RUNBOOK.md) for validation, security, and production rollback steps.
