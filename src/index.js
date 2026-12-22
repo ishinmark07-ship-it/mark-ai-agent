@@ -519,16 +519,16 @@ export default {
      return messages;
     };
     async function callProvider(provider, history, includeTools=true) {
-     const cfg=providerConfig[provider], controller=new AbortController(), timer=setTimeout(()=>controller.abort(),45000);
+     const cfg=providerConfig[provider], controller=new AbortController(), timer=setTimeout(()=>controller.abort(),45000);\n     const providerSystemText=systemText+"\\n\\nMODEL IDENTITY: The active provider is "+provider.toUpperCase()+" and the exact configured model ID is "+cfg.model+". If asked what model or company powers you, report this provider and model accurately. Do not claim to be GPT-4, ChatGPT, or an OpenAI model unless the configured model ID explicitly identifies that model.";
      try {
       let response, payload;
       if(provider==="claude"){
        const tools=includeTools?providerTools.map(t=>({name:t.function.name,description:t.function.description,input_schema:t.function.parameters})): [];
-       payload={model:cfg.model,max_tokens:700,system:systemText,messages:claudeMessages(history),...(tools.length?{tools,tool_choice:{type:"auto"}}:{})};
+       payload={model:cfg.model,max_tokens:700,system:providerSystemText,messages:claudeMessages(history),...(tools.length?{tools,tool_choice:{type:"auto"}}:{})};
        response=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":cfg.key,"anthropic-version":"2023-06-01"},body:JSON.stringify(payload),signal:controller.signal});
       } else {
        const endpoint=provider==="gemini"?"https://generativelanguage.googleapis.com/v1beta/openai/chat/completions":"https://api.groq.com/openai/v1/chat/completions";
-       payload={model:cfg.model,messages:[{role:"system",content:systemText},...history],temperature:0.3,max_completion_tokens:700,...(includeTools&&providerTools.length?{tools:providerTools,tool_choice:"auto"}:{})};
+       payload={model:cfg.model,messages:[{role:"system",content:providerSystemText},...history],temperature:0.3,max_completion_tokens:700,...(includeTools&&providerTools.length?{tools:providerTools,tool_choice:"auto"}:{})};
        response=await fetch(endpoint,{method:"POST",headers:{"content-type":"application/json","authorization":"Bearer "+cfg.key},body:JSON.stringify(payload),signal:controller.signal});
       }
       const raw=await response.text();let data={};try{data=JSON.parse(raw);}catch{}
