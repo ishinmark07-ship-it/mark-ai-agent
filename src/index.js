@@ -468,14 +468,17 @@ export default {
     const githubIntentText = clean.slice(-2).map(item => item.parts[0].text).join("\n");
     const githubIntent = /github|repository|\brepo\b|branch|pull request|\bpr\b|readme|src\/|project file|code change|propos(?:e|al)|patch|commit|file lines?/i.test(githubIntentText);
     const requestedTools = new Set();
+    const explicitProposalWrite = (/\b(?:create|make|generate|draft|prepare|submit)\b.{0,60}\b(?:proposal|patch|change request|code change)\b|\b(?:propose|patch|edit|modify|replace|update)\b.{0,60}\b(?:file|code|source|project|repository|repo)\b/i.test(githubIntentText))
+     && !/\b(?:do not|don\x27t|dont|never|without|not)\b.{0,40}\b(?:create|make|generate|draft|submit|apply|approve)\b/i.test(githubIntentText);
     if (toolsAvailable && githubIntent) {
      if (/\b(list|browse|directory|folder|contents)\b|list files/i.test(githubIntentText)) requestedTools.add("list_project_files");
-     if (/\b(read|open|inspect|review|summari[sz]e|show|lines?|source|file)\b/i.test(githubIntentText)) {
+     if (/\b(read|open|inspect|review|summari[sz]e|show|lines?|source|file|explain|describe)\b/i.test(githubIntentText)) {
       requestedTools.add("read_project_file");
       requestedTools.add("search_project_file");
      }
-     if (/propos(?:e|al)|patch|\b(edit|modify|change|replace|update)\b/i.test(githubIntentText)) { requestedTools.add("read_project_file"); requestedTools.add("propose_project_file_patch"); }
-     if (!requestedTools.size) for (const name of ["list_project_files","read_project_file","search_project_file","propose_project_file_patch"]) requestedTools.add(name);
+     if (explicitProposalWrite) { requestedTools.add("read_project_file"); requestedTools.add("propose_project_file_patch"); }
+     if (!requestedTools.size) for (const name of ["list_project_files","read_project_file","search_project_file"]) requestedTools.add(name);
+    }
     }
     const providerTools = toolsAvailable ? githubTools.flatMap(group => (group.functionDeclarations || []).filter(fn => requestedTools.has(fn.name)).map(fn => ({
      type: "function",
