@@ -9,5 +9,11 @@
       "database_name": "mark-ai-memory",
       "database_id": "20465505-5179-44ca-89db-b84abe530a10"
     }
-  ]
+  ],
+  "vars": {
+    "GITHUB_ALLOWED_REPOS": "ishinmark07-ship-it/mark-ai-agent",
+    "MARK_AI_MODEL": "openai/gpt-oss-20b",
+    "MARK_AI_PROVIDER_ORDER": "groq,gemini",
+    "MARK_AI_REQUIRE_ACCESS": "true"
+  }
 }
