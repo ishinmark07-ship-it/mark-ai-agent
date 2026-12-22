@@ -95,7 +95,7 @@ test("authenticated local task creation returns its saved result when all config
   assert.equal(data.provider, "LOCAL");
   assert.equal(data.mode, "standalone");
   assert.match(data.reply, /Task #11 was automatically saved/);
-  assert.equal(data.providerFallback.length, 3);
+  assert.equal(data.providerFallback.length, 2); // One summarized failure per provider; Gemini's model retry is internal.
 });
 
 test("unauthenticated chat cannot read or create private tasks", async () => {
