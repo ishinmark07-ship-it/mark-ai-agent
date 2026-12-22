@@ -489,7 +489,7 @@ export default {
     const providerOrder = String(env.MARK_AI_PROVIDER_ORDER || "gemini,claude,groq").split(",").map(x=>x.trim().toLowerCase()).filter(x=>["gemini","claude","groq"].includes(x));
     const providerConfig = {
      gemini: { key:env.GEMINI_API_KEY, model:String(env.GEMINI_MODEL || "gemini-3.5-flash-lite"), label:"Gemini" },
-     claude: { key:env.ANTHROPIC_API_KEY, model:String(env.ANTHROPIC_MODEL || ""), label:"Claude" },
+     claude: { key:env.ANTHROPIC_API_KEY, model:String(env.ANTHROPIC_MODEL || "claude-haiku-5-5"), label:"Claude" },
      groq: { key:env.GROQ_API_KEY, model:String(env.MARK_AI_MODEL || MODEL_DEFAULT), label:"Groq" }
     };
     const configuredProviders = providerOrder.filter(name=>providerConfig[name].key && (name!=="claude" || providerConfig.claude.model));
