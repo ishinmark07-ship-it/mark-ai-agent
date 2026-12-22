@@ -587,7 +587,12 @@ export default {
       providerFailures.push(candidate+" HTTP "+result.status+": "+result.error);
      }
      if(!result?.ok){
-      return Response.json({...standaloneReply(conversation.filter(item=>item.role==="user").slice(-1)[0]?.content),providerFallback:providerFailures.slice(-3).map(x=>String(x).slice(0,300))},{status:200});
+      const fallbackDetails=providerFailures.slice(-3).map(x=>String(x).slice(0,300));
+      if(taskActionReply){
+       const local=standaloneReply(conversation.filter(item=>item.role==="user").slice(-1)[0]?.content);
+       return Response.json({...local,reply:taskActionReply,provider:"LOCAL",model:"local-task-v1",mode:"standalone",providerFallback:fallbackDetails},{status:200});
+      }
+      return Response.json({...standaloneReply(conversation.filter(item=>item.role==="user").slice(-1)[0]?.content),providerFallback:fallbackDetails},{status:200});
      }
      const message=result.message;
      const calls=Array.isArray(message.tool_calls)?message.tool_calls:[];
