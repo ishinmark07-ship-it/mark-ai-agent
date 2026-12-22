@@ -486,7 +486,7 @@ export default {
      function: { name: fn.name, description: fn.description, parameters: toJsonSchema(fn.parameters) }
     }))) : [];
     const allowedToolNames = new Set(["list_project_files","read_project_file","search_project_file","propose_project_file_patch"]);
-    const providerOrder = String(env.MARK_AI_PROVIDER_ORDER || "gemini,groq").split(",").map(x=>x.trim().toLowerCase()).filter(x=>["gemini","claude","groq"].includes(x));
+    const providerOrder = String(env.MARK_AI_PROVIDER_ORDER || "gemini,claude,groq").split(",").map(x=>x.trim().toLowerCase()).filter(x=>["gemini","claude","groq"].includes(x));
     const providerConfig = {
      gemini: { key:env.GEMINI_API_KEY, model:String(env.GEMINI_MODEL || "gemini-3.5-flash-lite"), label:"Gemini" },
      claude: { key:env.ANTHROPIC_API_KEY, model:String(env.ANTHROPIC_MODEL || ""), label:"Claude" },
