@@ -53,7 +53,7 @@ Never point production at `mark-ai-memory-staging`, and never run staging migrat
 MARK AI can:
 - List files and folders in repositories explicitly included in `GITHUB_ALLOWED_REPOS`.
 - Read text files and inspect focused line ranges.
-- Prepare an exact text-replacement proposal after reading the latest source.
+- Prepare an exact text-replacement proposal after reading the latest source and authenticating with the private MARK AI access key.
 - Apply a proposal only after the user enters its exact `APPROVE CHANGE <id>` command while authenticated with the private MARK AI access key.
 
 Change proposals are stored in D1, expire after 24 hours, and are checked against the original file SHA before applying. An approved change is committed to a separate `mark-ai/proposal-<id>` review branch. This approval flow does not change `main` and does not automatically deploy the proposed code. Review and test the branch before merging or deploying it.
@@ -62,7 +62,7 @@ Keep the GitHub token restricted to only the repositories MARK AI needs. Do not 
 
 ## Validation and health check
 
-GitHub Actions validates Worker JavaScript syntax, runs the Node.js smoke tests, and performs Wrangler dry-run builds for both production and isolated staging configurations.
+GitHub Actions validates Worker JavaScript syntax, runs the Node.js smoke tests, and performs Wrangler dry-run builds for the default and explicit staging configurations on this branch. Both target the isolated staging Worker; the production main branch is separate.
 
 The smoke tests cover:
 - Health and homepage responses.
@@ -72,4 +72,12 @@ The smoke tests cover:
 - Standalone fallback after both providers fail.
 - Authentication checks for protected task, memory, and approval routes.
 
-The `/health` endpoint confirms that the Worker is online. It does not by itself verify AI-provider or GitHub connectivity.
+The `/health` endpoint confirms that the Worker is online. It does not by itself verify AI-provider or GitHub connectivity, or prove that a specific pull request was deployed.
+
+After a staging-only deployment, check the deployed revision in Cloudflare and run:
+
+```sh
+node scripts/verify-staging.mjs
+```
+
+This read-only command compares the live staging homepage byte-for-byte with the checked-out Worker source. A mismatch blocks deployment verification; a match confirms the homepage only, not backend commit identity. No credentials are required. Keep the Cloudflare deployment source on the staging branch, and advance that branch only after reviewing the desired V6 changes. Never merge to or deploy production as part of this process.

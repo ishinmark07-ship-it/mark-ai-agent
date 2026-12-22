@@ -1,5 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import vm from "node:vm";
+import { readFileSync } from "node:fs";
 import worker from "../src/index.js";
 
 const request = (path, init = {}) => new Request(`https://mark-ai-agent.test${path}`, init);
@@ -235,4 +237,142 @@ test("chat rejects malformed JSON with a controlled error response", async () =>
   }), { GROQ_API_KEY: "test-key" });
   assert.equal(response.status, 400);
   assert.match((await response.json()).error, /Unable to process the request/);
+});
+
+const chatRequest = (text, token) => request("/api/chat", {
+  method: "POST",
+  headers: { "content-type": "application/json", ...(token ? {"x-mark-memory-token": token} : {}) },
+  body: JSON.stringify({ contents: [{ role: "user", parts: [{ text }] }] })
+});
+const modelReply = (message) => Response.json({ choices: [{ message }] });
+const toolCall = (name, args) => ({ role: "assistant", content: null, tool_calls: [
+  { id: "test-call", type: "function", function: { name, arguments: JSON.stringify(args) } }
+] });
+
+test("read-only tool result survives Gemini failure after execution via Groq text-only recovery", async (t) => {
+  let geminiCalls = 0, groqCalls = 0, githubCalls = 0;
+  t.mock.method(globalThis, "fetch", async (url, opts) => {
+    const endpoint = String(url);
+    if (endpoint.includes("api.github.com")) {
+      githubCalls++;
+      assert.equal(opts.method || "GET", "GET");
+      return Response.json({ type: "file", path: "README.md", sha: "test", content: btoa("Verified project README") });
+    }
+    const payload = JSON.parse(opts.body);
+    if (endpoint.includes("generativelanguage.googleapis.com")) {
+      if (++geminiCalls === 1) return modelReply(toolCall("read_project_file", {repository:"owner/repo",path:"README.md"}));
+      return Response.json({error:{message:"simulated outage after tool"}},{status:503});
+    }
+    assert.match(endpoint, /api\.groq\.com/);
+    groqCalls++;
+    assert.equal(payload.tools, undefined);
+    assert.match(payload.messages.at(-1).content, /Verified project README/);
+    return modelReply({role:"assistant",content:"Verified project README"});
+  });
+  const response = await worker.fetch(chatRequest("Read README.md in GitHub repository owner/repo"), {
+    GEMINI_API_KEY:"test", GROQ_API_KEY:"test", GITHUB_TOKEN:"test", GITHUB_ALLOWED_REPOS:"owner/repo"
+  });
+  const data = await response.json();
+  assert.equal(data.provider,"groq");
+  assert.equal(data.reply,"Verified project README");
+  assert.equal(githubCalls,1);
+  assert.equal(groqCalls,1);
+});
+
+test("unadvertised proposal tool cannot access D1 or GitHub", async (t) => {
+  let attempts=0, dbCalls=0, githubCalls=0;
+  t.mock.method(globalThis,"fetch",async (url, opts)=>{
+    if(String(url).includes("api.github.com")){githubCalls++;throw new Error("Unexpected GitHub request");}
+    const payload=JSON.parse(opts.body);
+    assert.ok(!(payload.tools||[]).some(tool=>tool.function.name==="propose_project_file_patch"));
+    if(++attempts===1)return modelReply(toolCall("propose_project_file_patch",{
+      repository:"owner/repo",path:"README.md",search_text:"old",replacement_text:"new",summary:"Unexpected proposal"
+    }));
+    assert.match(payload.messages.at(-1).content,/not permitted/i);
+    return modelReply({role:"assistant",content:"No proposal created."});
+  });
+  const response=await worker.fetch(chatRequest("Read README.md in GitHub repository owner/repo"),{
+    GROQ_API_KEY:"test",GITHUB_TOKEN:"test",GITHUB_ALLOWED_REPOS:"owner/repo",MARK_MEMORY_TOKEN:"key",
+    DB:{prepare(){dbCalls++;throw new Error("Unexpected database access");}}
+  });
+  assert.equal(response.status,200);
+  assert.equal((await response.json()).reply,"No proposal created.");
+  assert.equal(dbCalls,0);
+  assert.equal(githubCalls,0);
+});
+
+test("explicit proposal requires authentication before the provider receives the tool", async (t) => {
+  t.mock.method(globalThis,"fetch",async (_url,opts)=>{
+    const payload=JSON.parse(opts.body);
+    assert.ok(!(payload.tools||[]).some(tool=>tool.function.name==="propose_project_file_patch"));
+    return modelReply({role:"assistant",content:"Enter your private access key."});
+  });
+  const response=await worker.fetch(chatRequest("Create a code change proposal for GitHub repository owner/repo"),{
+    GROQ_API_KEY:"test",GITHUB_TOKEN:"test",GITHUB_ALLOWED_REPOS:"owner/repo",MARK_MEMORY_TOKEN:"key",
+    DB:{prepare(){throw new Error("Unexpected database access");}}
+  });
+  const data=await response.json();
+  assert.equal(data.reply,"Enter your private access key.");
+});
+
+test("blank sanitized chat never invokes provider", async (t) => {
+  t.mock.method(globalThis,"fetch",async()=>{throw new Error("Unexpected provider request");});
+  const response=await worker.fetch(chatRequest("   "),{GROQ_API_KEY:"test"});
+  assert.equal(response.status,400);
+});
+
+
+test("rendered browser scripts compile without syntax errors", async () => {
+  const html = await (await worker.fetch(request("/"), {})).text();
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  assert.ok(scripts.length > 0);
+  for (const [, source] of scripts) new vm.Script(source);
+  assert.match(html, /copy-message/);
+});
+
+test("both staging configs isolate Worker, database and migrations", () => {
+  for (const name of ["wrangler.jsonc", "wrangler.staging.jsonc"]) {
+    const config = JSON.parse(readFileSync(new URL("../" + name, import.meta.url), "utf8"));
+    assert.equal(config.name, "mark-ai-agent-staging");
+    const db = config.d1_databases.find(binding => binding.binding === "DB");
+    assert.equal(db.database_name, "mark-ai-memory-staging");
+    assert.equal(db.database_id, "3054ae1f-b0d5-492f-90da-dfb1e25eea8b");
+    assert.equal(db.migrations_dir, "migrations/staging");
+  }
+});
+
+test("provider recovery on next request returns to Gemini without enabling Claude", async (t) => {
+  let recovered=false;
+  const endpoints=[];
+  t.mock.method(globalThis,"fetch",async (url)=>{
+    const endpoint=String(url);
+    endpoints.push(endpoint);
+    assert.doesNotMatch(endpoint,/anthropic/);
+    if(recovered && endpoint.includes("generativelanguage.googleapis.com"))return modelReply({role:"assistant",content:"Gemini recovered"});
+    return Response.json({error:{message:"temporary outage"}},{status:503});
+  });
+  const env={GEMINI_API_KEY:"test",GROQ_API_KEY:"test",ANTHROPIC_API_KEY:"test",MARK_AI_PROVIDER_ORDER:"claude,gemini,groq"};
+  assert.equal((await (await worker.fetch(chatRequest("Hello"),env)).json()).provider,"STANDALONE");
+  recovered=true;
+  endpoints.length=0;
+  const data=await (await worker.fetch(chatRequest("Hello again"),env)).json();
+  assert.equal(data.provider,"gemini");
+  assert.equal(data.reply,"Gemini recovered");
+  assert.equal(endpoints.length,1);
+});
+
+test("GitHub read tool rejects an unallowlisted repository without contacting GitHub", async (t) => {
+  let githubCalls=0, modelCalls=0;
+  t.mock.method(globalThis,"fetch",async (url,opts)=>{
+    if(String(url).includes("api.github.com")){githubCalls++;throw new Error("Unexpected GitHub call");}
+    if(++modelCalls===1)return modelReply(toolCall("read_project_file",{repository:"outside/repo",path:"README.md"}));
+    const payload=JSON.parse(opts.body);
+    assert.match(payload.messages.at(-1).content,/not in the approved/);
+    return modelReply({role:"assistant",content:"Repository not allowed."});
+  });
+  const response=await worker.fetch(chatRequest("Read README.md in GitHub repository outside/repo"),{
+    GROQ_API_KEY:"test",GITHUB_TOKEN:"test",GITHUB_ALLOWED_REPOS:"owner/repo"
+  });
+  assert.equal((await response.json()).reply,"Repository not allowed.");
+  assert.equal(githubCalls,0);
 });
