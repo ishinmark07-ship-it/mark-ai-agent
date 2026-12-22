@@ -29,14 +29,58 @@ test("unknown routes return 404", async () => {
   assert.equal(response.status, 404);
 });
 
-test("chat fails closed when the Groq secret is missing", async () => {
+test("chat enters Standalone Mode when no AI provider secrets are configured", async () => {
   const response = await worker.fetch(request("/api/chat", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Hello" }] }] })
   }), {});
-  assert.equal(response.status, 500);
-  assert.match((await response.json()).error, /GROQ_API_KEY secret is missing/);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.provider, "STANDALONE");
+  assert.equal(data.mode, "standalone");
+  assert.match(data.reply, /Standalone Mode/);
+});
+
+test("Gemini can answer without a Groq secret", async (t) => {
+  let calledUrl = "";
+  t.mock.method(globalThis, "fetch", async (url) => {
+    calledUrl = String(url);
+    return new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Gemini test reply" } }] }), {
+      status: 200, headers: { "content-type": "application/json" }
+    });
+  });
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Hello" }] }] })
+  }), { GEMINI_API_KEY: "test-gemini-key" });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.provider, "gemini");
+  assert.equal(data.reply, "Gemini test reply");
+  assert.match(calledUrl, /generativelanguage\.googleapis\.com/);
+});
+
+test("chat falls back to Standalone Mode when Gemini and Groq both fail", async (t) => {
+  const attempted = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    attempted.push(String(url));
+    return new Response(JSON.stringify({ error: { message: "simulated provider outage" } }), {
+      status: 503, headers: { "content-type": "application/json" }
+    });
+  });
+  const response = await worker.fetch(request("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: "Hello" }] }] })
+  }), { GEMINI_API_KEY: "test-gemini-key", GROQ_API_KEY: "test-groq-key" });
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.provider, "STANDALONE");
+  assert.equal(data.mode, "standalone");
+  assert.equal(attempted.length, 2);
+  assert.match(data.reply, /Standalone Mode/);
 });
 
 test("task endpoint rejects requests without the private memory key", async () => {
