@@ -579,7 +579,7 @@ export default {
       break;
      }
      toolExecutionStarted=true;
-     conversation.push({role:"assistant",content:message.content||null,tool_calls:calls.map(call=>({id:call.id,type:"function",function:{name:call.function?.name||"",arguments:call.function?.arguments||"{}"}}))});
+     conversation.push({...message,role:"assistant",content:message.content||null,tool_calls:calls}); // Preserve provider-specific metadata (including Gemini thought signatures) exactly as returned.
      for(const call of calls){
       const name=call.function?.name||"";
       let args={};try{args=JSON.parse(call.function?.arguments||"{}");}catch{}
