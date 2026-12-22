@@ -7,7 +7,7 @@
     {
       "binding": "DB",
       "database_name": "mark-ai-memory",
-      "database_id": "20465505-5179-44ca-89db-b84abe530a10",
+      "database_id": "3054ae1f-b0d5-492f-90da-dfb1e25eea8b",
       "migrations_dir": "migrations"
     }
   ],
