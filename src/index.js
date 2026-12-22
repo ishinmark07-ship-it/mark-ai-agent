@@ -252,6 +252,7 @@ export default {
    } catch (error) { return Response.json({ error: "Could not apply approved change: " + (error?.message || "unknown error") }, { status: 500 }); }
   }
   if (request.method === "POST" && url.pathname === "/api/chat") {
+   if (!env.MARK_MEMORY_TOKEN || request.headers.get("x-mark-memory-token") !== env.MARK_MEMORY_TOKEN) return Response.json({ error: "Private access required. Tap Memory key and enter your MARK AI access key." }, { status: 401 });
    if (!env.GEMINI_API_KEY) return Response.json({ error: "Server setup incomplete: GEMINI_API_KEY secret is missing." }, { status: 500 });
    try {
     const body = await request.json();
@@ -450,6 +451,29 @@ export default {
       functionResponses.push({ functionResponse: { name: call.name, response: output } });
      }
      conversation.push({ role: "user", parts: functionResponses });
+    }
+    if (!result?.ok && env.GROQ_API_KEY) {
+     if (taskActionReply) return Response.json({ reply: taskActionReply });
+     const controller = new AbortController();
+     const timer = setTimeout(() => controller.abort(), 15000);
+     try {
+      const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+       method: "POST",
+       headers: { "Content-Type": "application/json", Authorization: "Bearer " + env.GROQ_API_KEY },
+       body: JSON.stringify({
+        model: env.GROQ_MODEL || "llama-3.3-70b-versatile",
+        messages: [{ role: "system", content: baseInstructions + "\nText-only fallback: GitHub tools and external actions are unavailable. Never claim to have executed actions." }, ...clean.map(item => ({ role: item.role === "model" ? "assistant" : "user", content: item.parts[0].text }))],
+        temperature: 0.4, max_tokens: 1200
+       }),
+       signal: controller.signal
+      });
+      if (response.ok) {
+       const payload = await response.json();
+       const fallbackReply = payload.choices?.[0]?.message?.content?.trim();
+       if (fallbackReply) return Response.json({ reply: fallbackReply, provider: "groq" });
+      }
+     } catch { /* Preserve the original provider failure response. */ }
+     finally { clearTimeout(timer); }
     }
     if (!result?.ok) {
      const providerMessage = data.error?.message || raw.slice(0,500) || "Gemini request failed without details.";
