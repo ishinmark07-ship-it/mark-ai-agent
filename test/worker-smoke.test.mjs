@@ -330,10 +330,11 @@ test("rendered browser scripts compile without syntax errors", async () => {
   assert.match(html, /copy-message/);
 });
 
-test("both staging configs isolate Worker, database and migrations", () => {
+test("both staging configs isolate Worker, database, migrations and repository allowlist", () => {
   for (const name of ["wrangler.jsonc", "wrangler.staging.jsonc"]) {
     const config = JSON.parse(readFileSync(new URL("../" + name, import.meta.url), "utf8"));
     assert.equal(config.name, "mark-ai-agent-staging");
+    assert.equal(config.vars.GITHUB_ALLOWED_REPOS, "ishinmark07-ship-it/mark-ai-agent");
     const db = config.d1_databases.find(binding => binding.binding === "DB");
     assert.equal(db.database_name, "mark-ai-memory-staging");
     assert.equal(db.database_id, "3054ae1f-b0d5-492f-90da-dfb1e25eea8b");
