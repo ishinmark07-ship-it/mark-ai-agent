@@ -128,7 +128,8 @@ test("chat falls back to Standalone Mode when Gemini and Groq both fail", async 
   const data = await response.json();
   assert.equal(data.provider, "STANDALONE");
   assert.equal(data.mode, "standalone");
-  assert.equal(attempted.length, 2);
+  assert.equal(attempted.length, 3); // Gemini tries its configured model and one retry before Groq.
+  assert.ok(attempted.at(-1).includes("api.groq.com"));
   assert.match(data.reply, /Standalone Mode/);
 });
 
