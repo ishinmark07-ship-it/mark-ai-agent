@@ -26,6 +26,12 @@ body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,-ap
 .msg{max-width:92%;padding:14px 16px;border-radius:18px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
 .bot{align-self:flex-start;background:#1e293b;border:1px solid #334155}
 .user{align-self:flex-end;background:#2457a7;border:1px solid #3972c8}
+.msg-wrap{max-width:92%;display:flex;flex-direction:column;gap:6px;align-self:flex-start;min-width:0}
+.msg-wrap .msg{max-width:100%;width:100%}
+.msg-wrap.user-wrap{align-self:flex-end}
+.copy-message{align-self:flex-start;min-height:30px;padding:5px 10px;border:1px solid #40516a;border-radius:8px;background:#26364d;color:#dbeafe;font:600 12px system-ui,-apple-system,"Segoe UI",sans-serif;cursor:pointer;touch-action:manipulation}
+.copy-message:active{background:#36577e}
+.copy-message:focus-visible{outline:2px solid #8bb8ff;outline-offset:2px}
 .composer{padding:12px 14px;display:flex;gap:10px;border-top:1px solid #273449;background:#101827;position:sticky;bottom:0}
 .composer textarea{flex:1;resize:none;min-width:0;min-height:50px;max-height:130px;border:1px solid #3a4a61;border-radius:15px;background:#172235;color:#fff;padding:13px;font:16px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif}
 .composer button{min-width:76px;border:0;border-radius:15px;background:#4f8cff;color:white;font:700 15px system-ui,-apple-system,"Segoe UI",sans-serif;padding:0 18px;cursor:pointer}
@@ -60,7 +66,8 @@ const STORAGE_KEY='mark_ai_chat_history_v1';
 let history=[];
 try{const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');if(Array.isArray(saved))history=saved.filter(x=>(x.role==='user'||x.role==='model')&&typeof x.text==='string').slice(-16).map(x=>({role:x.role,parts:[{text:x.text}]}));}catch{history=[];}
 function saveHistory(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(history.slice(-16).map(x=>({role:x.role,text:String(x.parts?.[0]?.text||'')}))));}catch{}}
-function bubble(text,who){const el=document.createElement('div');el.className='msg '+who;el.textContent=text;chat.appendChild(el);chat.scrollTop=chat.scrollHeight;return el}
+async function copyMessageText(text,button){const original=button.textContent;try{if(navigator.clipboard&&window.isSecureContext){await navigator.clipboard.writeText(text);}else{const area=document.createElement('textarea');area.value=text;area.setAttribute('readonly','');area.style.position='fixed';area.style.opacity='0';document.body.appendChild(area);area.select();const copied=document.execCommand('copy');area.remove();if(!copied)throw new Error('Copy is not available in this browser.');}button.textContent='Copied!';}catch(error){button.textContent='Copy failed';}setTimeout(()=>{if(button.isConnected)button.textContent=original;},1600);}
+function bubble(text,who){const wrap=document.createElement('div');wrap.className='msg-wrap '+(who==='user'?'user-wrap':'bot-wrap');const el=document.createElement('div');el.className='msg '+who;el.textContent=text;wrap.appendChild(el);if(who==='bot'){const copy=document.createElement('button');copy.type='button';copy.className='copy-message';copy.textContent='Copy';copy.setAttribute('aria-label','Copy MARK AI message');copy.addEventListener('click',()=>copyMessageText(el.textContent,copy));wrap.appendChild(copy);}chat.appendChild(wrap);chat.scrollTop=chat.scrollHeight;return el}
 if(history.length){chat.innerHTML='';for(const item of history)bubble(item.parts[0].text,item.role==='user'?'user':'bot');}else{saveHistory();}
 clear.addEventListener('click',()=>{history=[];try{localStorage.removeItem(STORAGE_KEY);}catch{}chat.innerHTML='';bubble("Chat history cleared. Hi! I'm MARK AI. What would you like help with?",'bot');});
 async function submitMessage(){const message=input.value.trim();if(!message||send.disabled)return;input.value='';bubble(message,'user');history.push({role:'user',parts:[{text:message}]});saveHistory();send.disabled=true;const waiting=bubble('Connecting to MARK AI…','bot');const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),120000);try{
