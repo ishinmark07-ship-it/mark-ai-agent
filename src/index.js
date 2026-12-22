@@ -591,7 +591,7 @@ export default {
      }
     }
     if(!reply)return Response.json({error:"No provider produced a final answer. "+providerFailures.slice(-3).join(" | ")},{status:502});
-    return Response.json({reply,provider:activeProvider});
+    return Response.json({reply,provider:activeProvider,providerFallback:providerFailures.slice(-3).map(x=>String(x).slice(0,300))});
    } catch (error) {
     return Response.json({ error: "Unable to process the request. " + (error?.message || "") }, { status: 400 });
    }
