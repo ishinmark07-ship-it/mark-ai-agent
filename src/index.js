@@ -479,7 +479,6 @@ export default {
      if (explicitProposalWrite) { requestedTools.add("read_project_file"); requestedTools.add("propose_project_file_patch"); }
      if (!requestedTools.size) for (const name of ["list_project_files","read_project_file","search_project_file"]) requestedTools.add(name);
     }
-    }
     const providerTools = toolsAvailable ? githubTools.flatMap(group => (group.functionDeclarations || []).filter(fn => requestedTools.has(fn.name)).map(fn => ({
      type: "function",
      function: { name: fn.name, description: fn.description, parameters: toJsonSchema(fn.parameters) }
