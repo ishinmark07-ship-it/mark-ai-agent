@@ -501,7 +501,13 @@ export default {
      else if (/\b(provider|standalone|offline|ai mode|status)\b/.test(lower)) message="MARK AI status: STANDALONE MODE. Gemini and Groq are the only enabled provider choices. I will automatically try them again on your next message. If both are unavailable, this built-in response remains available.";
      return {reply:message,provider:"STANDALONE",model:"local-rules-v1",mode:"standalone",providerElapsedMs:0,serverTimeMs:0,providerFallback:[],providerDiagnostics:{order:providerOrder.join(","),geminiConfigured:!!providerConfig.gemini.key,groqConfigured:!!providerConfig.groq.key,standalone:true}};
     }
-    if (!configuredProviders.length) return Response.json(standaloneReply(conversation.filter(item=>item.role==="user").slice(-1)[0]?.content),{status:200});
+    if (!configuredProviders.length) {
+     const localReply=standaloneReply(conversation.filter(item=>item.role==="user").slice(-1)[0]?.content);
+     // Deterministic task actions may already have completed without an AI provider.
+     // Return their real result instead of hiding it behind the generic offline message.
+     if(taskActionReply){localReply.reply=taskActionReply;localReply.provider="LOCAL";localReply.model="local-task-v1";}
+     return Response.json(localReply,{status:200});
+    }
     const claudeMessages = history => {
      const messages=[];
      for(let i=0;i<history.length;i++){
