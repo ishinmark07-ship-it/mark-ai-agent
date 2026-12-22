@@ -387,9 +387,11 @@ export default {
     const githubTools = [{ functionDeclarations: [
      { name: "list_project_files", description: "List files and folders in an allowed GitHub project directory.", parameters: { type: "OBJECT", properties: { repository: { type: "STRING", description: "owner/repository exactly as configured in GITHUB_ALLOWED_REPOS" }, path: { type: "STRING", description: "Directory path; omit for repository root" } }, required: ["repository"] } },
      { name: "read_project_file", description: "Read a text file from an allowed GitHub project. Use start_line and end_line to inspect a focused section of large files. Always inspect the latest source before proposing changes.", parameters: { type: "OBJECT", properties: { repository: { type: "STRING", description: "owner/repository exactly as configured in GITHUB_ALLOWED_REPOS" }, path: { type: "STRING", description: "File path within repository" }, ref: { type: "STRING", description: "Branch; defaults to main" }, start_line: { type: "INTEGER", description: "Optional 1-based first line" }, end_line: { type: "INTEGER", description: "Optional 1-based last line" } }, required: ["repository","path"] } },
+     { name: "search_project_file", description: "Compatibility alias for read_project_file. Reads the specified file path and optional line range from the specified ref; it does not perform a repository-wide search.", parameters: { type: "OBJECT", properties: { repository: { type: "STRING", description: "owner/repository exactly as configured in GITHUB_ALLOWED_REPOS" }, path: { type: "STRING", description: "Exact file path within repository" }, ref: { type: "STRING", description: "Branch; defaults to main" }, start_line: { type: "INTEGER", description: "Optional 1-based first line" }, end_line: { type: "INTEGER", description: "Optional 1-based last line" } }, required: ["repository","path"] } },
      { name: "propose_project_file_patch", description: "Prepare a review-only exact text replacement in an allowlisted GitHub file. This never writes to GitHub. First read the latest file and choose a unique exact search_text. The user must later approve the returned ID using the exact command APPROVE CHANGE <id>.", parameters: { type: "OBJECT", properties: { repository: { type: "STRING" }, path: { type: "STRING" }, search_text: { type: "STRING" }, replacement_text: { type: "STRING" }, summary: { type: "STRING" }, base_ref: { type: "STRING" } }, required: ["repository","path","search_text","replacement_text","summary"] } }
     ] }];
     async function runGithubTool(name, args) {
+     if (name === "search_project_file") name = "read_project_file";
      if (!env.GITHUB_TOKEN) return { error: "GitHub connection is not configured. Add GITHUB_TOKEN as a Cloudflare Worker secret." };
      const repository = String(args.repository || "").trim().toLowerCase();
      if (!githubAllowedRepos.includes(repository)) return { error: "Repository is not in the approved GITHUB_ALLOWED_REPOS list." };
@@ -467,7 +469,7 @@ export default {
      type: "function",
      function: { name: fn.name, description: fn.description, parameters: toJsonSchema(fn.parameters) }
     }))) : [];
-    const allowedToolNames = new Set(["list_project_files","read_project_file","propose_project_file_patch"]);
+    const allowedToolNames = new Set(["list_project_files","read_project_file","search_project_file","propose_project_file_patch"]);
     let result = null, raw = "", data = {}, finalText = "";
     for (let round = 0; round < 4; round++) {
      const requestBody = {
