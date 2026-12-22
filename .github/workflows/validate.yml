@@ -3,7 +3,7 @@ name: Validate MARK AI Worker
 on:
   pull_request:
   push:
-    branches: [main, "mark-ai/**", "staging/**"]
+    branches: [main, "mark-ai/**", "staging/**", "feature/**"]
 
 jobs:
   validate:
